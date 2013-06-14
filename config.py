@@ -1,0 +1,30 @@
+# Copyright (c) 2013 The Chromium Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import os
+
+IS_DEV_APP_SERVER = os.environ['SERVER_SOFTWARE'].startswith('Development')
+
+DEFAULT = {
+  'bucket': '/gs/chrome-devtools-frontend/%s',
+  'revision_path': 'revs/%s',
+  'version_path': 'vers/%s',
+  'zip_path': 'zips/%s.zip',
+}
+
+class ConfigHelper:
+  def __init__(self, conf):
+    self.conf = conf
+
+  def get_full_path(self, path):
+    return self.conf['bucket'] % path
+
+  def get_revision_path(self, rev):
+    return self.conf['revision_path'] % rev
+
+  def get_version_path(self, ver):
+    return self.conf['version_path'] % ver
+
+  def get_zip_path(self, name):
+    return self.conf['zip_path'] % name

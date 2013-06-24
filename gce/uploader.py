@@ -1,0 +1,94 @@
+# Copyright (c) 2013 The Chromium Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+#!/usr/bin/python
+
+import logging
+import logging.handlers
+import os
+import re
+import subprocess
+import sys
+import time
+
+# How many seconds to wait after a cycle.
+CYCLE_DELAY = 600
+
+# Location to log to.
+LOG_PATH = '/usr/local/google/code/uploader-logs/uploader.log'
+
+# Directory containing uploader code
+UPLOADER_PATH = '/usr/local/google/code/'
+
+def CallAndLog(args):
+  process = subprocess.Popen(args, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT)
+  # Read lines explicitly like this because iterating over the file uses a large
+  # buffer internally and makes the log update very slowly.
+  while True:
+    line = process.stdout.readline()
+    if not line:
+      break
+    logging.debug(line.rstrip('\n'))
+  return process.wait()
+
+def main():
+  """Main loop of the uploader."""
+
+  logger = logging.getLogger()
+  logger.setLevel(logging.DEBUG)
+
+  console = logging.StreamHandler()
+  console.setLevel(logging.INFO)
+  logger.addHandler(console)
+
+  logfile = logging.handlers.RotatingFileHandler(LOG_PATH, backupCount=30)
+  logfile.setLevel(logging.DEBUG)
+  logger.addHandler(logfile)
+
+  formatter = logging.Formatter('%(asctime)s:%(message)s',
+                                datefmt='%Y-%m-%d %H:%M:%S')
+  console.setFormatter(formatter)
+  logfile.setFormatter(formatter)
+
+  keep_going = True
+  # Initialise last_status to something invalid so that the first run will
+  # send an "all clear" mail if it succeeds.
+  last_status = -1
+  status_repeats = 0
+
+  while keep_going:
+    logfile.doRollover()
+    logging.info('Starting uploader cycle...')
+    r = CallAndLog([os.path.join(UPLOADER_PATH, 'uploader_iteration.sh')])
+    if r == 0 or r == 100:
+      if r == 0:
+        logging.info('Cycle succeeded.')
+      else:
+        logging.info('No new changes.')
+      if last_status != 0:
+        # Send "all clear" email here.
+        logging.info('All clear mail sent.')
+      last_status = status_repeats = 0
+      if r != 0:
+        time.sleep(CYCLE_DELAY)
+    else:
+      logging.error('Error encountered: iteration returned %d', r)
+      if last_status == r:
+        status_repeats += 1
+      else:
+        last_status = r
+        status_repeats = 0
+      # Don't send email constantly on repeated errors.
+      if status_repeats % 10 == 0:
+        # Send "error encountered" email here.
+        logging.info('Mail sent.')
+      # Wait before trying again.
+      time.sleep(CYCLE_DELAY)
+
+  return 0
+
+
+if __name__ == '__main__':
+  sys.exit(main())

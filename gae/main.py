@@ -8,7 +8,9 @@ import re
 # pylint: disable=F0401
 import webapp2
 
+import cache
 import config
+import content_type
 import file_reader
 import zip_proxy
 
@@ -21,27 +23,32 @@ class MainPage(webapp2.RequestHandler):
 
 class Server(webapp2.RequestHandler):
   def get(self, tag_type, tag, path):
-    helper = config.ConfigHelper(current_config)
+    cache_key_name = '/res/%s/%s/%s' % (tag_type, tag, path)
+    content = cache.get_content(cache_key_name)
 
-    if tag_type == 'rev':
-      meta_file_name = helper.get_revision_path(tag)
-    elif tag_type =='ver':
-      meta_file_name = helper.get_version_path(tag)
-    else:
-      self.abort(404)
+    if not content:
+      helper = config.ConfigHelper(current_config)
 
-    meta_content = file_reader.read(helper, meta_file_name)
-    if meta_content:
-      zip_file_name = meta_content.strip(' \t\n')
-    else:
-      self.abort(404)
+      if tag_type == 'rev':
+        meta_file_name = helper.get_revision_path(tag)
+      elif tag_type =='ver':
+        meta_file_name = helper.get_version_path(tag)
+      else:
+        self.abort(404)
 
-    result = zip_proxy.read(helper, zip_file_name, path)
-    if result:
-      self.response.headers['Content-Type'] = result.content_type
-      self.response.body = result.content
-    else:
-      self.abort(404)
+      meta_content = file_reader.read(helper, meta_file_name)
+      if meta_content:
+        zip_file_name = meta_content.strip(' \t\n')
+      else:
+        self.abort(404)
+
+      content = zip_proxy.read(helper, zip_file_name, path)
+      if not content:
+        self.abort(404)
+      cache.set_content(cache_key_name, content)
+
+    self.response.headers['Content-Type'] = content_type.from_path(path)
+    self.response.body = content
 
 class LegacyStatic(Server):
   def get(self, version, path):

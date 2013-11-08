@@ -2,7 +2,6 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-from google.appengine.api import taskqueue
 import re
 # F0401:  7,0: Unable to import 'webapp2'
 # pylint: disable=F0401
@@ -10,7 +9,9 @@ import webapp2
 
 import cache
 import config
+import content_processor
 import content_type
+import pre_cacher
 import file_reader
 import zip_proxy
 
@@ -45,6 +46,7 @@ class Server(webapp2.RequestHandler):
       content = zip_proxy.read(helper, zip_file_name, path)
       if not content:
         self.abort(404)
+      content = content_processor.process(path, content)
       cache.set_content(cache_key_name, content)
 
     self.response.headers['Content-Type'] = content_type.from_path(path)
@@ -59,19 +61,9 @@ class LegacyStatic(Server):
     else:
       self.abort(404)
 
-class PreCacherFromUrl(webapp2.RequestHandler):
-  def get(self):
-    if config.IS_DEV_APP_SERVER:
-      path = self.request.GET['path']
-      url = self.request.GET['url']
-      self.response.headers['Content-Type'] = 'text/plain'
-      self.response.write(file_reader.precache_url(path, url))
-    else:
-      self.abort(403)
-
 app = webapp2.WSGIApplication(
   [('/', MainPage),
-   ('/precache_url', PreCacherFromUrl),
+   ('/precache_url', pre_cacher.PreCacherFromUrl),
    webapp2.Route('/serve_<tag_type>/<tag>/<path:.*>', Server),
    webapp2.Route('/static/<version>/<path:.*>', LegacyStatic)],
   debug=config.IS_DEV_APP_SERVER)

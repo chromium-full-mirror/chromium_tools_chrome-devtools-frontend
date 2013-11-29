@@ -33,6 +33,14 @@ if [ -z "$LAST_BLINK_REVISION" ]; then
 fi
 echo "Last uploaded was for Blink revision $LAST_BLINK_REVISION"
 
+mark_step 'Getting Blink revisions blacklist'
+BLINK_REVISIONS_BLACKLIST_FILE=$GS_PATH/blink_revisions_blacklist
+BLINK_REVISIONS_BLACKLIST=""
+gsutil ls "$BLINK_REVISIONS_BLACKLIST_FILE"
+if [ $? -eq 0 ]; then
+    BLINK_REVISIONS_BLACKLIST=$(gsutil cat "$BLINK_REVISIONS_BLACKLIST_FILE")
+fi
+
 mark_step 'Working out the list of modified chromium branches'
 BLINK_REPO_URL=svn://svn.chromium.org/blink
 BRANCH_REVISION_LIST="$(svn log -qv -r $[LAST_BLINK_REVISION+1]:HEAD $BLINK_REPO_URL | $SCRIPT_DIR/uploader_helper.py --make_branch_revision_list)"
@@ -54,6 +62,13 @@ for BRANCH_REVISION in $BRANCH_REVISION_LIST; do
     BRANCH_AND_REVISION=($(echo $BRANCH_REVISION | tr '@' '\n'))
     BRANCH=${BRANCH_AND_REVISION[0]}
     REVISION=${BRANCH_AND_REVISION[1]}
+
+    cat $BLINK_REVISIONS_BLACKLIST | grep -w $REVISION
+    if [ $? -eq 0 ]; then
+        echo "Revision $REVISION is in the blacklist, skipping over"
+        continue
+    fi
+
     pushd blink
     svn cleanup || exit 3
     svn switch -r $REVISION "$BLINK_REPO_URL$BRANCH" || exit 3

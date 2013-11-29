@@ -1,8 +1,7 @@
+#!/bin/bash
 # Copyright (c) 2013 The Chromium Authors. All rights reserved.
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
-
-#!/bin/bash
 
 set -e
 
@@ -19,8 +18,9 @@ cd "$SOURCE_DIR"
 
 mark_step 'Updating gyp'
 pushd gyp
+CHROMIUM_GYP_REVISION="$(curl -s http://src.chromium.org/chrome/trunk/src/DEPS | $SCRIPT_DIR/uploader_helper.py --find_project_revision='src/tools/gyp')"
 svn cleanup || exit 1
-svn up || exit 1
+svn up -r $CHROMIUM_GYP_REVISION || exit 1
 popd
 
 mark_step 'Getting the last known Blink revision'

@@ -63,7 +63,7 @@ for BRANCH_REVISION in $BRANCH_REVISION_LIST; do
     BRANCH=${BRANCH_AND_REVISION[0]}
     REVISION=${BRANCH_AND_REVISION[1]}
 
-    cat $BLINK_REVISIONS_BLACKLIST | grep -w $REVISION
+    echo "$BLINK_REVISIONS_BLACKLIST" | grep -w $REVISION
     if [ $? -eq 0 ]; then
         echo "Revision $REVISION is in the blacklist, skipping over"
         continue

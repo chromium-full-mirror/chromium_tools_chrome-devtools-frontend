@@ -36,8 +36,7 @@ echo "Last uploaded was for Blink revision $LAST_BLINK_REVISION"
 mark_step 'Getting Blink revisions blacklist'
 BLINK_REVISIONS_BLACKLIST_FILE=$GS_PATH/blink_revisions_blacklist
 BLINK_REVISIONS_BLACKLIST=""
-gsutil ls "$BLINK_REVISIONS_BLACKLIST_FILE"
-if [ $? -eq 0 ]; then
+if gsutil ls "$BLINK_REVISIONS_BLACKLIST_FILE"; then
     BLINK_REVISIONS_BLACKLIST=$(gsutil cat "$BLINK_REVISIONS_BLACKLIST_FILE")
 fi
 
@@ -63,8 +62,7 @@ for BRANCH_REVISION in $BRANCH_REVISION_LIST; do
     BRANCH=${BRANCH_AND_REVISION[0]}
     REVISION=${BRANCH_AND_REVISION[1]}
 
-    echo "$BLINK_REVISIONS_BLACKLIST" | grep -w $REVISION
-    if [ $? -eq 0 ]; then
+    if echo "$BLINK_REVISIONS_BLACKLIST" | grep -w $REVISION; then
         echo "Revision $REVISION is in the blacklist, skipping over"
         continue
     fi

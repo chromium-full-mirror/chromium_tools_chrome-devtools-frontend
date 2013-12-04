@@ -1,8 +1,7 @@
+#!/usr/bin/python
 # Copyright (c) 2013 The Chromium Authors. All rights reserved.
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
-
-#!/usr/bin/python
 
 import logging
 import logging.handlers
@@ -21,6 +20,25 @@ LOG_PATH = '/usr/local/google/code/uploader-logs/uploader.log'
 # Directory containing uploader code
 UPLOADER_PATH = '/usr/local/google/code/'
 
+# Dictionary mapping constant names to exit codes
+EXIT_CODES = {}
+
+# Dictionary mapping exit codes to human readable descriptions
+EXIT_CODES_TEXT = {}
+
+def ParseExitCodeList(path):
+  skip_line = re.compile('^\s*(#|\n)')
+  match_line = re.compile('^(\w+)=(\d+)\s*#\s*(.*)\n')
+  with open(path) as f:
+    for line in f:
+      if skip_line.match(line):
+        continue
+      match = match_line.match(line)
+      name, code, description = match.groups()
+      code = int(code)
+      EXIT_CODES[name] = code
+      EXIT_CODES_TEXT[code] = description
+
 def CallAndLog(args):
   process = subprocess.Popen(args, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT)
@@ -35,6 +53,8 @@ def CallAndLog(args):
 
 def main():
   """Main loop of the uploader."""
+
+  ParseExitCodeList(os.path.join(UPLOADER_PATH, 'uploader_exit_codes.sh'))
 
   logger = logging.getLogger()
   logger.setLevel(logging.DEBUG)
@@ -62,7 +82,7 @@ def main():
     logfile.doRollover()
     logging.info('Starting uploader cycle...')
     r = CallAndLog([os.path.join(UPLOADER_PATH, 'uploader_iteration.sh')])
-    if r == 0 or r == 100:
+    if r == 0 or r == EXIT_CODES['EXIT_NO_UPDATED_BRANCHES']:
       if r == 0:
         logging.info('Cycle succeeded.')
       else:
@@ -74,7 +94,8 @@ def main():
       if r != 0:
         time.sleep(CYCLE_DELAY)
     else:
-      logging.error('Error encountered: iteration returned %d', r)
+      reason = EXIT_CODES_TEXT.get(r, 'unknown error %d' % r)
+      logging.error('Error encountered: iteration returned %d (%s)', r, reason)
       if last_status == r:
         status_repeats += 1
       else:

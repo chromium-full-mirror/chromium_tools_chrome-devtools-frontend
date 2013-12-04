@@ -3,7 +3,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+# This enables bash to treat any unhandled non-zero exit codes as "exceptions"
 set -e
+source $(dirname $0)/uploader_exit_codes.sh
 
 mark_step() {
   echo "$*"
@@ -19,17 +21,16 @@ cd "$SOURCE_DIR"
 mark_step 'Updating gyp'
 pushd gyp
 CHROMIUM_GYP_REVISION="$(curl -s http://src.chromium.org/chrome/trunk/src/DEPS | $SCRIPT_DIR/uploader_helper.py --find_project_revision='src/tools/gyp')"
-svn cleanup || exit 1
-svn up -r $CHROMIUM_GYP_REVISION || exit 1
+svn cleanup || exit $EXIT_GYP_UPDATE
+svn up -r $CHROMIUM_GYP_REVISION || exit $EXIT_GYP_UPDATE
 popd
 
-mark_step 'Getting the last known Blink revision'
+mark_step 'Getting the last Blink revision for which the frontend has been uploaded'
 GS_PATH=gs://chrome-devtools-frontend
 KNOWN_REVISIONS_DIR="$GS_PATH/revs"
 LAST_BLINK_REVISION=$(gsutil ls "$KNOWN_REVISIONS_DIR" | sed -e "s#^$KNOWN_REVISIONS_DIR/@##" | sort -nr | head -n 1)
 if [ -z "$LAST_BLINK_REVISION" ]; then
-    echo "Error: can not figure out the revision of the last uploaded frontend"
-    exit 2
+    exit $EXIT_LAST_UPLOADED_BLINK_REV
 fi
 echo "Last uploaded was for Blink revision $LAST_BLINK_REVISION"
 
@@ -43,9 +44,8 @@ fi
 mark_step 'Working out the list of modified chromium branches'
 BLINK_REPO_URL=svn://svn.chromium.org/blink
 BRANCH_REVISION_LIST="$(svn log -qv -r $[LAST_BLINK_REVISION+1]:HEAD $BLINK_REPO_URL | $SCRIPT_DIR/uploader_helper.py --make_branch_revision_list)"
-
 if [ -z "$BRANCH_REVISION_LIST" ]; then
-    exit 100
+    exit $EXIT_NO_UPDATED_BRANCHES
 fi
 
 mark_step 'Building DevTools frontend for revisions'
@@ -68,21 +68,20 @@ for BRANCH_REVISION in $BRANCH_REVISION_LIST; do
     fi
 
     pushd blink
-    svn cleanup || exit 3
-    svn switch -r $REVISION "$BLINK_REPO_URL$BRANCH" || exit 3
+    svn cleanup || exit $EXIT_BLINK_UPDATE
+    svn switch -r $REVISION "$BLINK_REPO_URL$BRANCH" || exit $EXIT_BLINK_UPDATE
     popd
 
     DEVTOOLS_GYP=$(find blink -type f -name devtools.gyp)
     if [ -z "$DEVTOOLS_GYP" ]; then
-        echo 'Error: devtools.gyp is not found in blink'
-        exit 4
+        exit $EXIT_DEVTOOLS_GYP_FILE
     fi
     if [ -d devtools-frontend ]; then
         rm -rf devtools-frontend
     fi
     DEVTOOLS_DIR=$(dirname "$DEVTOOLS_GYP")
-    GYP_GENERATORS=ninja ./gyp/gyp --toplevel-dir="$DEVTOOLS_DIR" --depth=../../../devtools-frontend --generator-output=../../../devtools-frontend "$DEVTOOLS_GYP" || exit 5
-    ninja -C devtools-frontend/out/Default devtools_frontend_resources || exit 6
+    GYP_GENERATORS=ninja ./gyp/gyp --toplevel-dir="$DEVTOOLS_DIR" --depth=../../../devtools-frontend --generator-output=../../../devtools-frontend "$DEVTOOLS_GYP" || exit $EXIT_GYP_DEVTOOLS
+    ninja -C devtools-frontend/out/Default devtools_frontend_resources || exit $EXIT_BUILD_FRONTEND
     ZIP_FILE_NAME=devtools_frontend.zip
     ZIP_FILE=$(pwd)/devtools-frontend/$ZIP_FILE_NAME
 
@@ -101,7 +100,7 @@ EOF
     ls Images | sed -e 's/^/Images\//' >> $MANIFEST_FILE
     sed -i -e 's/^<html>/<html manifest="'$MANIFEST_FILE_NAME'">/' $DEVTOOLS_MAIN_HTML
 
-    zip -9r $ZIP_FILE * || exit 7
+    zip -9r $ZIP_FILE * || exit $EXIT_ZIP_FRONTEND
     popd
 
     ZIP_SHA1=$(sha1sum $ZIP_FILE | awk '{print $1}')
@@ -110,4 +109,4 @@ EOF
 done
 
 mark_step 'Uploading to Cloud Storage'
-gsutil -m cp -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit 8
+gsutil -m cp -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD

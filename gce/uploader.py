@@ -11,6 +11,8 @@ import subprocess
 import sys
 import time
 
+import uploader_mail
+
 # How many seconds to wait after a cycle.
 CYCLE_DELAY = 600
 
@@ -51,10 +53,19 @@ def CallAndLog(args):
     logging.debug(line.rstrip('\n'))
   return process.wait()
 
+def CallAndGetOutput(args):
+  process = subprocess.Popen(args, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT)
+  out, err = process.communicate()
+  if process.returncode != 0:
+    logging.error('Error %d from %s', process.returncode, args)
+  return out
+
 def main():
   """Main loop of the uploader."""
 
   ParseExitCodeList(os.path.join(UPLOADER_PATH, 'uploader_exit_codes.sh'))
+  mail_config = uploader_mail.ParseMailConfig(CallAndGetOutput(['gsutil', 'cat', 'gs://chrome-devtools-frontend/mail_config']))
 
   logger = logging.getLogger()
   logger.setLevel(logging.DEBUG)
@@ -88,7 +99,7 @@ def main():
       else:
         logging.info('No new changes.')
       if last_status != 0:
-        # Send "all clear" email here.
+        uploader_mail.SendAllClearMail(mail_config)
         logging.info('All clear mail sent.')
       last_status = status_repeats = 0
       if r != 0:
@@ -103,7 +114,7 @@ def main():
         status_repeats = 0
       # Don't send email constantly on repeated errors.
       if status_repeats % 10 == 0:
-        # Send "error encountered" email here.
+        uploader_mail.SendErrorMail(mail_config, reason, status_repeats + 1, LOG_PATH)
         logging.info('Mail sent.')
       # Wait before trying again.
       time.sleep(CYCLE_DELAY)

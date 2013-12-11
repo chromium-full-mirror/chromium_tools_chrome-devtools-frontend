@@ -17,10 +17,10 @@ import uploader_mail
 CYCLE_DELAY = 600
 
 # Location to log to.
-LOG_PATH = '/usr/local/google/code/uploader-logs/uploader.log'
+LOG_PATH = '/uploader/logs/uploader.log'
 
 # Directory containing uploader code
-UPLOADER_PATH = '/usr/local/google/code/'
+UPLOADER_PATH = '/home/uploader/chrome-devtools-frontend/gce'
 
 # Dictionary mapping constant names to exit codes
 EXIT_CODES = {}

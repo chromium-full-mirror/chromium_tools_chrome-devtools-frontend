@@ -15,7 +15,7 @@ mark_step() {
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 
 mark_step 'Moving to the source code directory'
-SOURCE_DIR=/usr/local/google/code/uploader/src
+SOURCE_DIR=/uploader/src
 cd "$SOURCE_DIR"
 
 mark_step 'Updating gyp'
@@ -42,14 +42,14 @@ if gsutil ls "$BLINK_REVISIONS_BLACKLIST_FILE"; then
 fi
 
 mark_step 'Working out the list of modified chromium branches'
-BLINK_REPO_URL=svn://svn.chromium.org/blink
+BLINK_REPO_URL=http://src.chromium.org/blink
 BRANCH_REVISION_LIST="$(svn log -qv -r $[LAST_BLINK_REVISION+1]:HEAD $BLINK_REPO_URL | $SCRIPT_DIR/uploader_helper.py --make_branch_revision_list)"
 if [ -z "$BRANCH_REVISION_LIST" ]; then
     exit $EXIT_NO_UPDATED_BRANCHES
 fi
 
 mark_step 'Building DevTools frontend for revisions'
-LOCAL_STORAGE_DIR=/usr/local/google/code/uploader/storage
+LOCAL_STORAGE_DIR=/uploader/storage
 ZIPS_DIR="$LOCAL_STORAGE_DIR/zips"
 REVS_DIR="$LOCAL_STORAGE_DIR/revs"
 if [ -d $LOCAL_STORAGE_DIR ]; then
@@ -70,17 +70,18 @@ for BRANCH_REVISION in $BRANCH_REVISION_LIST; do
     pushd blink
     svn cleanup || exit $EXIT_BLINK_UPDATE
     svn switch -r $REVISION "$BLINK_REPO_URL$BRANCH" || exit $EXIT_BLINK_UPDATE
-    popd
 
-    DEVTOOLS_GYP=$(find blink -type f -name devtools.gyp)
+    DEVTOOLS_GYP=$(find . -type f -name devtools.gyp)
     if [ -z "$DEVTOOLS_GYP" ]; then
         exit $EXIT_DEVTOOLS_GYP_FILE
     fi
-    if [ -d devtools-frontend ]; then
-        rm -rf devtools-frontend
+    if [ -d ../devtools-frontend ]; then
+        rm -rf ../devtools-frontend
     fi
     DEVTOOLS_DIR=$(dirname "$DEVTOOLS_GYP")
-    GYP_GENERATORS=ninja ./gyp/gyp --toplevel-dir="$DEVTOOLS_DIR" --depth=../../../devtools-frontend --generator-output=../../../devtools-frontend "$DEVTOOLS_GYP" || exit $EXIT_GYP_DEVTOOLS
+    GYP_GENERATORS=ninja ../gyp/gyp --toplevel-dir="$DEVTOOLS_DIR" --depth=../../../../devtools-frontend --generator-output=../../../../devtools-frontend "$DEVTOOLS_GYP" || exit $EXIT_GYP_DEVTOOLS
+    popd
+
     ninja -C devtools-frontend/out/Default devtools_frontend_resources || exit $EXIT_BUILD_FRONTEND
     ZIP_FILE_NAME=devtools_frontend.zip
     ZIP_FILE=$(pwd)/devtools-frontend/$ZIP_FILE_NAME
@@ -109,4 +110,4 @@ EOF
 done
 
 mark_step 'Uploading to Cloud Storage'
-gsutil -m cp -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD
+#gsutil -m cp -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD

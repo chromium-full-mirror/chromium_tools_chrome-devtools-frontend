@@ -110,4 +110,4 @@ EOF
 done
 
 mark_step 'Uploading to Cloud Storage'
-#gsutil -m cp -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD
+gsutil -m cp -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD

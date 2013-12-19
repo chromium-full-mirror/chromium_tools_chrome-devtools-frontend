@@ -20,8 +20,8 @@ def MakeBranchRevisionList():
   #
   # or M /branches/chromium/1234/...
   #
-  # Output is a '\n'-separated list of <branch>@<revision> pairs sorted by
-  # branches first, then by revisions in ascending order.
+  # Output is a '\n'-separated list of <branch>@<revision> pairs. The order of
+  # revisions is unaltered.
   branches_and_revisions = []
   while True:
     line = sys.stdin.readline()
@@ -54,8 +54,6 @@ def MakeBranchRevisionList():
         branch = match.group(1)
     if branch:
       branches_and_revisions.append((branch, revision))
-  # We assume that svn's output is already sorted by revisions, ascending
-  branches_and_revisions.sort(key=lambda rec: rec[0])
   out = StringIO.StringIO()
   for rec in branches_and_revisions:
     out.write('%s@%d\n' % (rec[0], rec[1]))

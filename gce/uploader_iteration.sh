@@ -48,15 +48,16 @@ if [ -z "$BRANCH_REVISION_LIST" ]; then
     exit $EXIT_NO_UPDATED_BRANCHES
 fi
 
-mark_step 'Building DevTools frontend for revisions'
-LOCAL_STORAGE_DIR=/uploader/storage
-ZIPS_DIR="$LOCAL_STORAGE_DIR/zips"
-REVS_DIR="$LOCAL_STORAGE_DIR/revs"
-if [ -d $LOCAL_STORAGE_DIR ]; then
-    rm -rf $LOCAL_STORAGE_DIR
-fi
-mkdir -p $ZIPS_DIR $REVS_DIR
+mark_step 'Building DevTools frontend for revisions and uploading to Cloud Storage'
 for BRANCH_REVISION in $BRANCH_REVISION_LIST; do
+    LOCAL_STORAGE_DIR=/uploader/storage
+    if [ -d $LOCAL_STORAGE_DIR ]; then
+        rm -rf $LOCAL_STORAGE_DIR
+    fi
+    ZIPS_DIR="$LOCAL_STORAGE_DIR/zips"
+    REVS_DIR="$LOCAL_STORAGE_DIR/revs"
+    mkdir -p $ZIPS_DIR $REVS_DIR
+
     echo "$BRANCH_REVISION -------------"
     BRANCH_AND_REVISION=($(echo $BRANCH_REVISION | tr '@' '\n'))
     BRANCH=${BRANCH_AND_REVISION[0]}
@@ -107,7 +108,6 @@ EOF
     ZIP_SHA1=$(sha1sum $ZIP_FILE | awk '{print $1}')
     mv $ZIP_FILE "$ZIPS_DIR/$ZIP_SHA1.zip"
     echo "$ZIP_SHA1" > "$REVS_DIR/@$REVISION"
-done
 
-mark_step 'Uploading to Cloud Storage'
-gsutil -m cp -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD
+    gsutil -m cp -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD
+done

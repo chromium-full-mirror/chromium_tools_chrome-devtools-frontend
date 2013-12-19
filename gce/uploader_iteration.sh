@@ -41,15 +41,19 @@ if gsutil ls "$BLINK_REVISIONS_BLACKLIST_FILE"; then
     BLINK_REVISIONS_BLACKLIST=$(gsutil cat "$BLINK_REVISIONS_BLACKLIST_FILE")
 fi
 
-mark_step 'Working out the list of modified chromium branches'
-BLINK_REPO_URL=http://src.chromium.org/blink
-BRANCH_REVISION_LIST="$(svn log -qv -r $[LAST_BLINK_REVISION+1]:HEAD $BLINK_REPO_URL | $SCRIPT_DIR/uploader_helper.py --make_branch_revision_list)"
-if [ -z "$BRANCH_REVISION_LIST" ]; then
+mark_step 'Working out SVN revisions list'
+pushd blink
+git fetch || exit $EXIT_BLINK_UPDATE
+HEAD_BLINK_REVISION=$(git log -n 1 --all --grep="git-svn-id:" --pretty=medium | grep -Po "git-svn-id:[^@]*@\d+" | grep -Po "\d+")
+popd
+echo "Last committed was Blink revision $HEAD_BLINK_REVISION"
+REVISION_LIST=$(seq $[LAST_BLINK_REVISION+1] $HEAD_BLINK_REVISION)
+if [ -z "$REVISION_LIST" ]; then
     exit $EXIT_NO_UPDATED_BRANCHES
 fi
 
 mark_step 'Building DevTools frontend for revisions and uploading to Cloud Storage'
-for BRANCH_REVISION in $BRANCH_REVISION_LIST; do
+for REVISION in $REVISION_LIST; do
     LOCAL_STORAGE_DIR=/uploader/storage
     if [ -d $LOCAL_STORAGE_DIR ]; then
         rm -rf $LOCAL_STORAGE_DIR
@@ -58,19 +62,27 @@ for BRANCH_REVISION in $BRANCH_REVISION_LIST; do
     REVS_DIR="$LOCAL_STORAGE_DIR/revs"
     mkdir -p $ZIPS_DIR $REVS_DIR
 
-    echo "$BRANCH_REVISION -------------"
-    BRANCH_AND_REVISION=($(echo $BRANCH_REVISION | tr '@' '\n'))
-    BRANCH=${BRANCH_AND_REVISION[0]}
-    REVISION=${BRANCH_AND_REVISION[1]}
-
     if echo "$BLINK_REVISIONS_BLACKLIST" | grep -w $REVISION; then
         echo "Revision $REVISION is in the blacklist, skipping over"
         continue
     fi
 
     pushd blink
-    svn cleanup || exit $EXIT_BLINK_UPDATE
-    svn switch -r $REVISION "$BLINK_REPO_URL$BRANCH" || exit $EXIT_BLINK_UPDATE
+    REVISION_COMMIT=$(git log -n 1 --all --grep="git-svn-id:[^@]*@$REVISION" --pretty=oneline | awk '{ print $1; }')
+    if [ -z "$REVISION_COMMIT" ]; then
+        echo "@$REVISION ==> missing!"
+        popd
+        continue
+    fi
+    echo "@$REVISION ==> $REVISION_COMMIT"
+    GIT_INDEX_LOCK=".git/index.lock"
+    if [ -e "$GIT_INDEX_LOCK" ]; then
+        # Can be left over from an interrupted iteration.
+        # Safe to remove unless someone is trying to run two iterations in parallel.
+        echo "!!! Warning: removing Git index lock !!!"
+        rm -f "$GIT_INDEX_LOCK" || exit $EXIT_BLINK_UPDATE
+    fi
+    git reset --hard $REVISION_COMMIT || exit $EXIT_BLINK_UPDATE
 
     DEVTOOLS_GYP=$(find . -type f -name devtools.gyp)
     if [ -z "$DEVTOOLS_GYP" ]; then

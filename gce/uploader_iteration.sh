@@ -112,8 +112,7 @@ FALLBACK:
 $DEVTOOLS_MAIN_HTML $DEVTOOLS_MAIN_HTML
 CACHE:
 EOF
-    ls -I $MANIFEST_FILE_NAME -I Images >> $MANIFEST_FILE
-    ls Images | sed -e 's/^/Images\//' >> $MANIFEST_FILE
+    find -type f -not -name $MANIFEST_FILE_NAME -print | sed -e 's#^\./##' >> $MANIFEST_FILE_NAME
     sed -i -e 's/^<html>/<html manifest="'$MANIFEST_FILE_NAME'">/' $DEVTOOLS_MAIN_HTML
 
     zip -9r $ZIP_FILE * || exit $EXIT_ZIP_FRONTEND

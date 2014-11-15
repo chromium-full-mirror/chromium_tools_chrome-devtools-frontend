@@ -18,4 +18,5 @@ EXIT_DEVTOOLS_GYP_FILE=54       # No devtools.gyp in Blink repo
 EXIT_GYP_DEVTOOLS=55            # Running GYP for DevTools
 EXIT_BUILD_FRONTEND=56          # Building DevTools Frontend
 EXIT_ZIP_FRONTEND=57            # Zipping DevTools Frontend
-EXIT_CS_UPLOAD=58               # Uploading results to Cloud Storage
+EXIT_MANIFEST_CREATION=58       # Creating manifest file for AppCache
+EXIT_CS_UPLOAD=59               # Uploading results to Cloud Storage

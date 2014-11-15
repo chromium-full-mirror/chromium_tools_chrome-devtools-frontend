@@ -102,18 +102,29 @@ for REVISION in $REVISION_LIST; do
     ZIP_FILE=$(pwd)/devtools-frontend/$ZIP_FILE_NAME
 
     pushd devtools-frontend/out/Default/resources/inspector
-    # Create an AppCache manifest and patch devtools.html to point to it
-    DEVTOOLS_MAIN_HTML=devtools.html
+    # Create an AppCache manifest and patch devtools.html and / or inspector.html to point to it
     MANIFEST_FILE_NAME=$REVISION.manifest
-    MANIFEST_FILE=$MANIFEST_FILE_NAME
-    cat <<EOF > $MANIFEST_FILE
+    FALLBACK_ENTRIES=
+    for DEVTOOLS_MAIN_HTML in devtools.html inspector.html; do
+        if [ ! -f "$DEVTOOLS_MAIN_HTML" ]; then
+            continue
+        fi
+        sed -i -e 's/^<html>/<html manifest="'$MANIFEST_FILE_NAME'">/' $DEVTOOLS_MAIN_HTML
+        FALLBACK_ENTRIES="$FALLBACK_ENTRIES $DEVTOOLS_MAIN_HTML"
+    done
+    if [ -z "$FALLBACK_ENTRIES" ]; then
+        exit $EXIT_MANIFEST_CREATION
+    fi
+
+    cat <<EOF > $MANIFEST_FILE_NAME
 CACHE MANIFEST
 FALLBACK:
-$DEVTOOLS_MAIN_HTML $DEVTOOLS_MAIN_HTML
-CACHE:
 EOF
+    for FALLBACK_ENTRY in $FALLBACK_ENTRIES; do
+        echo "$FALLBACK_ENTRY $FALLBACK_ENTRY" >> $MANIFEST_FILE_NAME
+    done
+    echo "CACHE:" >> $MANIFEST_FILE_NAME
     find -type f -not -name $MANIFEST_FILE_NAME -print | sed -e 's#^\./##' >> $MANIFEST_FILE_NAME
-    sed -i -e 's/^<html>/<html manifest="'$MANIFEST_FILE_NAME'">/' $DEVTOOLS_MAIN_HTML
 
     zip -9r $ZIP_FILE * || exit $EXIT_ZIP_FRONTEND
     popd
@@ -122,5 +133,6 @@ EOF
     mv $ZIP_FILE "$ZIPS_DIR/$ZIP_SHA1.zip"
     echo "$ZIP_SHA1" > "$REVS_DIR/@$REVISION"
 
+    # Comment out the line below for testing.
     gsutil -m cp -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD
 done

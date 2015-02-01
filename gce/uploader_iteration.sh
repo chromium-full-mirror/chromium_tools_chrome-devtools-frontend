@@ -86,7 +86,9 @@ for REVISION in $REVISION_LIST; do
     fi
     git reset --hard $REVISION_COMMIT || exit $EXIT_BLINK_UPDATE
 
-    DEVTOOLS_GYP=$(find . -type f -name devtools.gyp)
+    # Exclude "trunk" to work around branches that accidentally have a second
+    # copy of Blink sources inside it. See http://crbug.com/450975
+    DEVTOOLS_GYP=$(find . -type f -name devtools.gyp -not -path "*/trunk/*")
     if [ -z "$DEVTOOLS_GYP" ]; then
         exit $EXIT_DEVTOOLS_GYP_FILE
     fi

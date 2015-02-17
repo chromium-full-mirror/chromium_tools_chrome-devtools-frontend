@@ -26,10 +26,9 @@ class Server(webapp2.RequestHandler):
   def get(self, tag_type, tag, path):
     cache_key_name = '/res/%s/%s/%s' % (tag_type, tag, path)
     content = cache.get_content(cache_key_name)
+    helper = config.ConfigHelper(current_config)
 
     if not content:
-      helper = config.ConfigHelper(current_config)
-
       if tag_type == 'rev':
         meta_file_name = helper.get_revision_path(tag)
       elif tag_type =='ver':
@@ -50,6 +49,9 @@ class Server(webapp2.RequestHandler):
       cache.set_content(cache_key_name, content)
 
     self.response.headers['Content-Type'] = content_type.from_path(path)
+    self.response.headers['Access-Control-Allow-Origin'] = '*'
+    cache_control = 'public, max-age=%d' % helper.get_max_age()
+    self.response.headers['Cache-Control'] = cache_control
     self.response.body = content
 
 class LegacyStatic(Server):

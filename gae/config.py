@@ -8,6 +8,7 @@ IS_DEV_APP_SERVER = os.environ['SERVER_SOFTWARE'].startswith('Development')
 
 DEFAULT = {
   'bucket': '/gs/chrome-devtools-frontend/%s',
+  'max_age': 7 * 24 * 60,  # in seconds
   'revision_path': 'revs/%s',
   'version_path': 'vers/%s',
   'zip_path': 'zips/%s.zip',
@@ -19,6 +20,9 @@ class ConfigHelper:
 
   def get_full_path(self, path):
     return self.conf['bucket'] % path
+
+  def get_max_age(self):
+    return self.conf['max_age']
 
   def get_revision_path(self, rev):
     return self.conf['revision_path'] % rev

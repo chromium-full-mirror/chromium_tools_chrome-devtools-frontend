@@ -7,7 +7,7 @@ import os
 IS_DEV_APP_SERVER = os.environ['SERVER_SOFTWARE'].startswith('Development')
 
 DEFAULT = {
-  'bucket': '/gs/chrome-devtools-frontend/%s',
+  'bucket': '/chrome-devtools-frontend/%s',
   'hash_path': 'hash/%s',
   'max_age': 7 * 24 * 60 * 60,  # in seconds
   'meta_path': 'meta/%s',

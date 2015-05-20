@@ -14,7 +14,8 @@ class ContentHelper:
     '.png'     : 'image/png',
     '.js'      : 'application/x-javascript',
     '.css'     : 'text/css',
-    '.manifest': 'text/cache-manifest' }
+    '.manifest': 'text/cache-manifest',
+    '.zip'     : 'application/zip' }
 
   @staticmethod
   def content_type_from_path(path):

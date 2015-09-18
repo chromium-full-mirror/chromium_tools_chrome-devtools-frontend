@@ -27,7 +27,7 @@ def FindProjectRevision(project_name):
   global_scope = { 'Var': var.Lookup, 'deps': {} }
   exec(deps_content, global_scope, local_scope)
   project_path = local_scope['deps'][project_name]
-  match = re.search('r[^@]*@(\d+)', project_path)
+  match = re.search('r[^@]*@([0-9a-f]+)', project_path)
   if match:
     return match.group(1)
   return project_path

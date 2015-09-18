@@ -20,3 +20,4 @@ EXIT_BUILD_FRONTEND=56          # Building DevTools Frontend
 EXIT_ZIP_FRONTEND=57            # Zipping DevTools Frontend
 EXIT_MANIFEST_CREATION=58       # Creating manifest file for AppCache
 EXIT_CS_UPLOAD=59               # Uploading results to Cloud Storage
+EXIT_CHROMIUM_UPDATE=60         # Checking out Chromium repo

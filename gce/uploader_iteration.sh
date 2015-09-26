@@ -44,23 +44,33 @@ git fetch || exit $EXIT_GYP_UPDATE
 git reset --hard $CHROMIUM_GYP_REVISION || exit $EXIT_GYP_UPDATE
 popd
 
+mark_step 'Figuring out the list of branches'
+# Special branches.
+BRANCHES_LIST="master branch-heads/2454 branch-heads/2490"
+# Get a list of branches that were branched after the "first good commit"
+# (post-merge) on master, this is its Cr-Commit-Position:
+AFTER_MERGE_COMMIT_POSITION=350370
+ALL_BRANCHES=$(git branch -r --list 'branch-heads/*')
+for BRANCH in $ALL_BRANCHES; do
+    CR_BRANCHED_FROM=$(git log -1 --format=medium "$BRANCH" | grep "^\s*Cr-Branched-From:.*master@{\#[0-9]\+}" | tail -1)
+    if [ -z "$CR_BRANCHED_FROM" ]; then
+        continue
+    fi
+    BRANCHED_POS=$(echo "$CR_BRANCHED_FROM" | grep -Po "@{#\d+}" | grep -Po "\d+")
+    if [ "$BRANCHED_POS" -ge "$AFTER_MERGE_COMMIT_POSITION" ]; then
+        BRANCHES_LIST="$BRANCHES_LIST $BRANCH"
+    fi
+done;
+
+mark_step 'Getting the list of commits to upload'
 # The commits where LASTCHANGE.blink got fixed. All branches after the Blink merge
 # should use the same as for master branch, but branches for M45 and M46 have
 # their own commits.
-mark_step 'Figuring out the list of branches'
 declare -A FIRST_GOOD_COMMITS_AFTER_MERGE=(
     ["master"]=f880f0071d47ec1aa9608245222ad0b6f350e48c
     ["branch-heads/2454"]=2d9701ab99b7de44897c731ff8f16dafb8fd7834
     ["branch-heads/2490"]=9a2f5e019e324fab91c29681c18937c4435c309b
 )
-# Special branches.
-BRANCHES_LIST="master branch-heads/2454 branch-heads/2490"
-# Get a list of branches that were branched after the "first good commit"
-# (post-merge) on master.  This can take a lot of time, unfortunately,
-# because the number of branches is excessive.
-BRANCHES_LIST="$BRANCHES_LIST $(git branch -r --contains ${FIRST_GOOD_COMMITS_AFTER_MERGE[master]} --list 'branch-heads/*')"
-
-mark_step 'Getting the list of commits to upload'
 GS_PATH=gs://chrome-devtools-frontend
 KNOWN_REVISIONS_DIR="$GS_PATH/revs"
 REVISION_LIST=""

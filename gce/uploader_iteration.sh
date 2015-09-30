@@ -88,11 +88,9 @@ for BRANCH in $BRANCHES_LIST; do
         fi
         git bisect start --no-checkout $BRANCH $FIRST_GOOD || exit $EXIT_LAST_UPLOADED_BLINK_REV
         git bisect run sh -c "$SCRIPT_DIR/uploader_bisect_helper.sh $KNOWN_REVISIONS_DIR/@" || exit $EXIT_LAST_UPLOADED_BLINK_REV
-        # BISECT_HEAD now points to the last "good" commit.
-        # There is some kind of a side effect, we need to retrieve it first.
-        git rev-parse BISECT_HEAD
+        # BISECT_HEAD now points to the first "bad" commit. Its parent is the last "good" commit.
         # Get the list of all "bad" commits, starting from the oldest commit.
-        REVISION_LIST="$REVISION_LIST $(git rev-list --reverse $BRANCH ^BISECT_HEAD)"
+        REVISION_LIST="$REVISION_LIST $(git rev-list --reverse $BRANCH ^BISECT_HEAD~1)"
         git bisect reset || exit $EXIT_LAST_UPLOADED_BLINK_REV
     fi
 done

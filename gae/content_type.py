@@ -13,6 +13,7 @@ class ContentHelper:
     '.gif'     : 'image/gif',
     '.png'     : 'image/png',
     '.js'      : 'application/x-javascript',
+    '.svg'     : 'image/svg+xml',
     '.css'     : 'text/css',
     '.manifest': 'text/cache-manifest',
     '.zip'     : 'application/zip' }

@@ -139,8 +139,10 @@ for REVISION in $REVISION_LIST; do
     GYP_GENERATORS=ninja ../../tools/gyp/gyp --toplevel-dir="$DEVTOOLS_DIR" --depth=../../../.. --generator-output=../../../.. "$DEVTOOLS_GYP" || exit $EXIT_GYP_DEVTOOLS
     popd
 
-    LASTCHANGE_FILE="build/util/LASTCHANGE.blink"
+    LASTCHANGE_FILE="build/util/LASTCHANGE"
     echo "LASTCHANGE=$REVISION" > $LASTCHANGE_FILE
+    LASTCHANGE_BLINK_FILE="build/util/LASTCHANGE.blink"
+    echo "LASTCHANGE=$REVISION" > $LASTCHANGE_BLINK_FILE
 
     ninja -C out/Default devtools_frontend_resources || exit $EXIT_BUILD_FRONTEND
     ZIP_FILE_NAME=devtools_frontend.zip

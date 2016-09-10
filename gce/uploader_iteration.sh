@@ -115,7 +115,7 @@ for REVISION in $REVISION_LIST; do
     git reset --hard || exit $EXIT_BLINK_UPDATE
     git clean -df || exit $EXIT_BLINK_UPDATE
     git checkout -f $REVISION || exit $EXIT_BLINK_UPDATE
-    gclient sync -D -R || exit $EXIT_BLINK_UPDATE
+    GYP_CHROMIUM_NO_ACTION=1 gclient sync -D -R || exit $EXIT_BLINK_UPDATE
 
     echo "Running GN"
     if [ -d out/Default ]; then

@@ -34,7 +34,8 @@ def SendMail(config, subject, body, log_attachment=None):
   server = smtplib.SMTP('smtp.gmail.com:587')
   server.starttls()
   server.login(config['FROM_ADDRESS'], config['PASSWORD'])
-  server.sendmail(config['FROM_ADDRESS'], config['TO_ADDRESS'], message.as_string())
+  recipients = config['TO_ADDRESS'].split(',')
+  server.sendmail(config['FROM_ADDRESS'], recipients, message.as_string())
   server.quit()
 
 def SendErrorMail(config, reason, repeat, logpath):

@@ -28,6 +28,7 @@ CHROMIUM_CHECKOUT_PATH = path.join(CHECKER_PATH, 'src')
 LOG_PATH = path.join(CHECKER_PATH, 'logs', 'checker.log')
 
 consecutive_success = 0
+consecutive_error = 0
 
 def main():
   logfile = init_logger()
@@ -36,8 +37,8 @@ def main():
     logfile.doRollover()
     logging.info('Starting iteration cycle')
     call(['git', 'pull', 'origin', 'master'])
-    yesterday_commit_hash = call(['git', 'rev-list', '-n1', '--before={}'.format(CHECKER_DELAY), '--first-parent', 'HEAD'])
-    check_commit(yesterday_commit_hash.strip())
+    commit_hash = call(['git', 'rev-list', '-n1', '--before={}'.format(CHECKER_DELAY), '--first-parent', 'HEAD'])
+    check_commit(commit_hash.strip())
     logging.info('Finished iteration cycle')
     time.sleep(CYCLE_DELAY)
 
@@ -61,13 +62,14 @@ def init_logger():
 
 def check_commit(commit_hash):
   global consecutive_success
+  global consecutive_error
   url = 'https://chrome-devtools-frontend.appspot.com/serve_file/@{}/inspector.html'.format(commit_hash)
   request = urllib2.Request(url)
   try:
     response = urllib2.urlopen(request)
     summary = format_summary('Success', commit_hash, response.getcode())
     logging.info(summary)
-    # Send an email on first success after start-up or getting an error
+    consecutive_error = 0
     if consecutive_success == 0:
       send_email(subject=summary, body='Response body:\n' + response.read())
     consecutive_success += 1
@@ -76,8 +78,12 @@ def check_commit(commit_hash):
   except urllib2.HTTPError as error:
     summary = format_summary('Error', commit_hash, error.code)
     logging.info(summary)
-    send_email(subject=summary, body='Error message:\n' + error.reason)
     consecutive_success = 0
+    if consecutive_error == 0:
+      send_email(subject=summary, body='Error message:\n' + error.reason)
+    consecutive_error += 1
+    if consecutive_error >= CYCLES_PER_24_HOURS / 4:
+      consecutive_error = 0
 
 def send_email(subject, body):
   mail_config = uploader_mail.ParseMailConfig(call(

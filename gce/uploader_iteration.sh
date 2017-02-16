@@ -54,6 +54,15 @@ for BRANCH in $ALL_BRANCHES; do
     fi
 done;
 
+mark_step 'Getting Blink revisions blacklist'
+GS_PATH=gs://chrome-devtools-frontend
+BLINK_REVISIONS_BLACKLIST_FILE=$GS_PATH/blink_revisions_blacklist
+BLINK_REVISIONS_BLACKLIST=""
+if gsutil ls "$BLINK_REVISIONS_BLACKLIST_FILE"; then
+    BLINK_REVISIONS_BLACKLIST=$(gsutil cat "$BLINK_REVISIONS_BLACKLIST_FILE")
+    echo $BLINK_REVISIONS_BLACKLIST > "$SCRIPT_DIR/blink_revisions_blacklist"
+fi
+
 mark_step 'Getting the list of commits to upload'
 # The commits where LASTCHANGE.blink got fixed. All branches after the Blink merge
 # should use the same as for master branch, but branches for M45 and M46 have
@@ -63,7 +72,6 @@ declare -A FIRST_GOOD_COMMITS_AFTER_MERGE=(
     ["branch-heads/2454"]=2d9701ab99b7de44897c731ff8f16dafb8fd7834
     ["branch-heads/2490"]=9a2f5e019e324fab91c29681c18937c4435c309b
 )
-GS_PATH=gs://chrome-devtools-frontend
 KNOWN_REVISIONS_DIR="$GS_PATH/revs"
 REVISION_LIST=""
 for BRANCH in $BRANCHES_LIST; do
@@ -79,7 +87,7 @@ for BRANCH in $BRANCHES_LIST; do
             FIRST_GOOD=${FIRST_GOOD_COMMITS_AFTER_MERGE["master"]}
         fi
         git bisect start --no-checkout $BRANCH $FIRST_GOOD || exit $EXIT_LAST_UPLOADED_BLINK_REV
-        git bisect run sh -c "$SCRIPT_DIR/uploader_bisect_helper.sh $KNOWN_REVISIONS_DIR/@" || exit $EXIT_LAST_UPLOADED_BLINK_REV
+        git bisect run python "$SCRIPT_DIR/uploader_bisect.py" "$KNOWN_REVISIONS_DIR/@" || exit $EXIT_LAST_UPLOADED_BLINK_REV
         # BISECT_HEAD now points to the first "bad" commit. Its parent is the last "good" commit.
         # Get the list of all "bad" commits, starting from the oldest commit.
         REVISION_LIST="$REVISION_LIST $(git rev-list --reverse $BRANCH ^BISECT_HEAD~1)"
@@ -87,12 +95,8 @@ for BRANCH in $BRANCHES_LIST; do
     fi
 done
 
-mark_step 'Getting Blink revisions blacklist'
-BLINK_REVISIONS_BLACKLIST_FILE=$GS_PATH/blink_revisions_blacklist
-BLINK_REVISIONS_BLACKLIST=""
-if gsutil ls "$BLINK_REVISIONS_BLACKLIST_FILE"; then
-    BLINK_REVISIONS_BLACKLIST=$(gsutil cat "$BLINK_REVISIONS_BLACKLIST_FILE")
-fi
+mark_step 'Remove blacklist file (no longer needed)'
+rm "$SCRIPT_DIR/blink_revisions_blacklist"
 
 mark_step 'Building DevTools frontend for revisions and uploading to Cloud Storage'
 for REVISION in $REVISION_LIST; do

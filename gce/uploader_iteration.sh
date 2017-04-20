@@ -129,12 +129,13 @@ for REVISION in $REVISION_LIST; do
     echo "is_debug=false" > out/Default/args.gn
     gn gen out/Default || exit $EXIT_GYP_DEVTOOLS
 
-    echo "Running ninja"
+    echo "Generating LASTCHANGE files"
     LASTCHANGE_FILE="build/util/LASTCHANGE"
-    echo "LASTCHANGE=$REVISION" > $LASTCHANGE_FILE
+    python build/util/lastchange.py > $LASTCHANGE_FILE
     LASTCHANGE_BLINK_FILE="build/util/LASTCHANGE.blink"
     echo "LASTCHANGE=$REVISION" > $LASTCHANGE_BLINK_FILE
 
+    echo "Running ninja"
     ninja -C out/Default devtools_frontend_resources || exit $EXIT_BUILD_FRONTEND
     ZIP_FILE_NAME=devtools_frontend.zip
     ZIP_FILE=$(pwd)/out/$ZIP_FILE_NAME

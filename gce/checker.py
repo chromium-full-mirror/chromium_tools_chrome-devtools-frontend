@@ -16,7 +16,7 @@ import urllib2
 import uploader_mail
 
 # How many seconds to wait after a cycle.
-CYCLE_DELAY = 1800
+CYCLE_DELAY = 10800 # 3 hours
 
 # Verifies a commit this long ago has been uploaded to devtools-frontend appspot
 CHECKER_DELAY = "12 hours"
@@ -36,8 +36,8 @@ def main():
   while True:
     logfile.doRollover()
     logging.info('Starting iteration cycle')
-    call(['git', 'pull', 'origin', 'master'])
-    commit_hash = call(['git', 'rev-list', '-n1', '--before={}'.format(CHECKER_DELAY), '--first-parent', 'HEAD'])
+    call(['git', 'fetch', 'origin', 'master'])
+    commit_hash = call(['git', 'log', 'origin/master', '-n1', '--before={}'.format(CHECKER_DELAY), '--pretty=format:%H'])
     check_commit(commit_hash.strip())
     logging.info('Finished iteration cycle')
     time.sleep(CYCLE_DELAY)
@@ -96,7 +96,9 @@ def call(args, log_output=True, cwd=CHROMIUM_CHECKOUT_PATH):
                              stderr=subprocess.STDOUT, cwd=cwd)
   out, err = process.communicate()
   if process.returncode != 0:
-    logging.info('Error {} from {}'.format(process.returncode, args))
+    summary = 'Error {} from {}'.format(process.returncode, args)
+    logging.info(summary)
+    send_email(subject=summary, body=out)
   if log_output:
     logging.info(out)
   return out

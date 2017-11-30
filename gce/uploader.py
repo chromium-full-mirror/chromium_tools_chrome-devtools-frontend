@@ -14,7 +14,7 @@ import time
 import uploader_mail
 
 # How many seconds to wait after a cycle.
-CYCLE_DELAY = 600
+CYCLE_DELAY = 60
 
 # Location to log to.
 LOG_PATH = '/uploader/logs/uploader.log'
@@ -113,7 +113,9 @@ def main():
         last_status = r
         status_repeats = 0
       # Don't send email constantly on repeated errors.
-      if status_repeats % 10 == 0:
+      # Wait for a status to repeat at least once before emailing the first time
+      # because Gerrit / Git server occasionally has a temporary server error.
+      if status_repeats % 10 == 1:
         uploader_mail.SendErrorMail(mail_config, reason, status_repeats + 1, LOG_PATH)
         logging.info('Mail sent.')
       # Wait before trying again.

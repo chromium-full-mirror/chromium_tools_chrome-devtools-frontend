@@ -87,7 +87,18 @@ for BRANCH in $BRANCHES_LIST; do
             FIRST_GOOD=${FIRST_GOOD_COMMITS_AFTER_MERGE["master"]}
         fi
         git bisect start --no-checkout $BRANCH $FIRST_GOOD || exit $EXIT_LAST_UPLOADED_BLINK_REV
-        git bisect run python "$SCRIPT_DIR/uploader_bisect.py" "$KNOWN_REVISIONS_DIR/@" || exit $EXIT_LAST_UPLOADED_BLINK_REV
+
+        # Disable "-e" mode since we manually handle error code below
+        set +e
+        git bisect run python "$SCRIPT_DIR/uploader_bisect.py" "$KNOWN_REVISIONS_DIR/@"
+        bisectErrorCode=$?
+        set -e
+        # Error code 2 means "There are only 'skip'ped commits left to test."
+        # We can safely proceed starting with BISECT_HEAD in this case.
+        if [ ! $bisectErrorCode -eq 2 ] && [ ! $bisectErrorCode -eq 0 ] ; then
+          exit $EXIT_LAST_UPLOADED_BLINK_REV
+        fi
+
         # BISECT_HEAD now points to the first "bad" commit. Its parent is the last "good" commit.
         # Get the list of all "bad" commits, starting from the oldest commit.
         REVISION_LIST="$REVISION_LIST $(git rev-list --reverse $BRANCH ^BISECT_HEAD~1)"

@@ -63,23 +63,28 @@ if gsutil ls "$BLINK_REVISIONS_BLACKLIST_FILE"; then
     echo $BLINK_REVISIONS_BLACKLIST > "$SCRIPT_DIR/blink_revisions_blacklist"
 fi
 
+mark_step 'Getting list of uploaded revisions (takes ~2.5m)'
+KNOWN_REVISIONS_DIR="$GS_PATH/revs"
+UPLOADED_REVS_FILE="$SCRIPT_DIR/uploaded_revs.txt"
+gsutil ls "$KNOWN_REVISIONS_DIR" > "$UPLOADED_REVS_FILE"
+
 mark_step 'Getting the list of commits to upload'
 # The commits where LASTCHANGE.blink got fixed. All branches after the Blink merge
 # should use the same as for master branch, but branches for M45 and M46 have
 # their own commits.
 declare -A FIRST_GOOD_COMMITS_AFTER_MERGE=(
-    ["master"]=f880f0071d47ec1aa9608245222ad0b6f350e48c
+    # To save time, we use a 2018-era commit instead of the original 2015 commit: f880f0071d47ec1aa9608245222ad0b6f350e48c
+    ["master"]=05e483c9aed639f11151c44ecc1d496c1fde36ee
     ["branch-heads/2454"]=2d9701ab99b7de44897c731ff8f16dafb8fd7834
     ["branch-heads/2490"]=9a2f5e019e324fab91c29681c18937c4435c309b
 )
-KNOWN_REVISIONS_DIR="$GS_PATH/revs"
 REVISION_LIST=""
 for BRANCH in $BRANCHES_LIST; do
     echo "Branch $BRANCH"
     # Use bisect to find the first not yet uploaded commit.
     # First, make sure that master hasn't been uploaded and thus is "bad",
     # otherwise bisect will be confused.
-    if gsutil ls "$KNOWN_REVISIONS_DIR/@$(git rev-parse $BRANCH)"; then
+    if grep -w "@$(git rev-parse $BRANCH)" "$UPLOADED_REVS_FILE"; then
         echo "On $BRANCH no new commits since the last upload"
     else
         FIRST_GOOD=${FIRST_GOOD_COMMITS_AFTER_MERGE["$BRANCH"]}
@@ -109,6 +114,9 @@ done
 mark_step 'Remove blacklist file (no longer needed)'
 rm "$SCRIPT_DIR/blink_revisions_blacklist"
 
+mark_step 'Remove uploaded revs.txt file (no longer needed)'
+rm "$UPLOADED_REVS_FILE"
+
 mark_step 'Building DevTools frontend for revisions and uploading to Cloud Storage'
 for REVISION in $REVISION_LIST; do
     LOCAL_STORAGE_DIR=/uploader/storage
@@ -130,7 +138,7 @@ for REVISION in $REVISION_LIST; do
     git reset --hard || exit $EXIT_BLINK_UPDATE
     git clean -df || exit $EXIT_BLINK_UPDATE
     git checkout -f $REVISION || exit $EXIT_BLINK_UPDATE
-    GYP_CHROMIUM_NO_ACTION=1 gclient sync -D -R || exit $EXIT_BLINK_UPDATE
+    GYP_CHROMIUM_NO_ACTION=1 gclient sync -D -R --with_branch_heads || exit $EXIT_BLINK_UPDATE
 
     echo "Running GN"
     if [ -d out/Default ]; then

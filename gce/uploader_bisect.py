@@ -52,6 +52,7 @@ def is_uploaded(revision_storage_path):
 def check_if_revision_stored(storage_prefix, revision):
     revision_storage_path = '{}{}'.format(storage_prefix, revision)
     if is_uploaded(revision_storage_path):
+        print('Found as uploaded')
         sys.exit(0)
     print('Could not find revision', revision)
     sys.exit(1)

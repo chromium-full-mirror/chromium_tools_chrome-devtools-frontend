@@ -73,12 +73,17 @@ mark_step 'Getting the list of commits to upload'
 # should use the same as for master branch, but branches for M45 and M46 have
 # their own commits.
 declare -A FIRST_GOOD_COMMITS_AFTER_MERGE=(
-    # To save time, we use a 2018-era commit instead of the original 2015 commit: f880f0071d47ec1aa9608245222ad0b6f350e48c
+    # A Jan 14 2019 merge commit caused some problems, so we're using a recent commit instead of the original 2015 commit: f880f0071d47ec1aa9608245222ad0b6f350e48c
     ["master"]=05e483c9aed639f11151c44ecc1d496c1fde36ee
     ["branch-heads/2454"]=2d9701ab99b7de44897c731ff8f16dafb8fd7834
     ["branch-heads/2490"]=9a2f5e019e324fab91c29681c18937c4435c309b
 )
 REVISION_LIST=""
+
+# Uncomment the next two lines and matching 'fi' to use a hardcoded revision list:
+#REVISION_LIST="64953db9f4468d309c976ee1823310d82c7ca6af 2843de82f4f5df38df0d1a036d143c0660578094"
+#if [ 1 -eq 0 ]; then
+
 for BRANCH in $BRANCHES_LIST; do
     echo "Branch $BRANCH"
     # Use bisect to find the first not yet uploaded commit.
@@ -92,6 +97,12 @@ for BRANCH in $BRANCHES_LIST; do
             FIRST_GOOD=${FIRST_GOOD_COMMITS_AFTER_MERGE["master"]}
         fi
         git bisect start --no-checkout $BRANCH $FIRST_GOOD || exit $EXIT_LAST_UPLOADED_BLINK_REV
+
+        # We can tell bisect to skip a bunch of revisions proactively.
+        # We use the blacklist with the exception of the ~20 old non-hash revs at the top
+        # And pass them all to bisect skip at once
+        REVS_TO_SKIP=${BLINK_REVISIONS_BLACKLIST#*188792}
+        git bisect skip $REVS_TO_SKIP
 
         # Disable "-e" mode since we manually handle error code below
         set +e
@@ -110,14 +121,27 @@ for BRANCH in $BRANCHES_LIST; do
         git bisect reset || exit $EXIT_LAST_UPLOADED_BLINK_REV
     fi
 done
+#fi
 
 mark_step 'Remove blacklist file (no longer needed)'
 rm "$SCRIPT_DIR/blink_revisions_blacklist"
 
-mark_step 'Remove uploaded revs.txt file (no longer needed)'
-rm "$UPLOADED_REVS_FILE"
 
 mark_step 'Building DevTools frontend for revisions and uploading to Cloud Storage'
+
+# Keep track of revs uploaded in this iteration, for skipping
+declare -A uploaded_revs
+
+
+# Filter out all duplicates (though RLS_BOT_REVS will deliberately add some dupes to the start)
+REVISION_LIST=$(echo "$REVISION_LIST" | xargs -n 1 | sort -u | xargs)
+
+
+# Start with all rls bot commits, as they as the most important
+RLS_BOT_REVS=$(git log --all --author chrome-release-bot --since 1.days --format=format:%H)
+REVISION_LIST="$RLS_BOT_REVS $REVISION_LIST"
+
+echo "Uploading the following revisions: $(echo $REVISION_LIST)"
 for REVISION in $REVISION_LIST; do
     LOCAL_STORAGE_DIR=/uploader/storage
     if [ -d $LOCAL_STORAGE_DIR ]; then
@@ -129,16 +153,36 @@ for REVISION in $REVISION_LIST; do
     HASH_DIR="$LOCAL_STORAGE_DIR/hash"
     mkdir -p $ZIPS_DIR $REVS_DIR $META_DIR $HASH_DIR
 
-    if echo "$BLINK_REVISIONS_BLACKLIST" | grep -w $REVISION; then
-        echo "Revision $REVISION is in the blacklist, skipping over"
+    # Log our progress
+    REVISION_LIST_ARRAY=(${REVISION_LIST})
+    for i in "${!REVISION_LIST_ARRAY[@]}"; do
+       if [[ "${REVISION_LIST_ARRAY[$i]}" = "${REVISION}" ]]; then
+           echo "Processing $(expr ${i} + 1) of ${#REVISION_LIST_ARRAY[@]} total revisions";
+       fi
+    done
+
+    # Skip if uploaded in this iteration
+    if [[ -v uploaded_revs[$REVISION] ]]; then
+      echo "Skip upload. Already uploaded $REVISION in this iteration."
+      continue;
+    fi
+
+    if grep -w "@$REVISION" "$UPLOADED_REVS_FILE"; then
+        echo "Skip upload. Revision $REVISION was uploaded previously."
         continue
     fi
 
-    echo "Processing $REVISION"
+    if echo "$BLINK_REVISIONS_BLACKLIST" | grep -w $REVISION; then
+        echo "Skip upload. Revision $REVISION is in the blacklist"
+        continue
+    fi
+
+    echo "Processing revision: $REVISION"
     git reset --hard || exit $EXIT_BLINK_UPDATE
     git clean -df || exit $EXIT_BLINK_UPDATE
     git checkout -f $REVISION || exit $EXIT_BLINK_UPDATE
-    GYP_CHROMIUM_NO_ACTION=1 gclient sync -D -R --with_branch_heads || exit $EXIT_BLINK_UPDATE
+
+    GYP_CHROMIUM_NO_ACTION=1 gclient sync --delete_unversioned_trees --reset --with_branch_heads || exit $EXIT_BLINK_UPDATE
 
     echo "Running GN"
     if [ -d out/Default ]; then
@@ -150,7 +194,8 @@ for REVISION in $REVISION_LIST; do
 
     echo "Generating LASTCHANGE files"
     LASTCHANGE_FILE="build/util/LASTCHANGE"
-    python build/util/lastchange.py > $LASTCHANGE_FILE
+    python build/util/lastchange.py > $LASTCHANGE_FILE  || exit $EXIT_GYP_DEVTOOLS
+
     LASTCHANGE_BLINK_FILE="build/util/LASTCHANGE.blink"
     echo "LASTCHANGE=$REVISION" > $LASTCHANGE_BLINK_FILE
 
@@ -189,7 +234,7 @@ EOF
     find -type f -not -name $MANIFEST_FILE_NAME -print | sed -e 's#^\./##' >> $MANIFEST_FILE_NAME
 
     echo "Creating a zip file"
-    zip -9r $ZIP_FILE * || exit $EXIT_ZIP_FRONTEND
+    zip -9 --recurse-paths --quiet --display-globaldots --dot-size 1m $ZIP_FILE * || exit $EXIT_ZIP_FRONTEND
 
     echo "Creating meta and hash files"
     # Copy each file to hash/<sha1>, write <sha1>:<path> to meta file.
@@ -210,4 +255,6 @@ EOF
     echo "Uploading to storage for revision $REVISION"
     # Comment out the line below for testing.
     gsutil -m cp -n -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD
+    # It's been uploaded, officially
+    uploaded_revs[$REVISION]=1
 done

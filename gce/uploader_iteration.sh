@@ -123,6 +123,9 @@ for BRANCH in $BRANCHES_LIST; do
 done
 #fi
 
+# Filter out all duplicates
+REVISION_LIST=$(echo "$REVISION_LIST" | xargs -n 1 | sort -u | xargs)
+
 mark_step 'Remove blacklist file (no longer needed)'
 rm "$SCRIPT_DIR/blink_revisions_blacklist"
 
@@ -132,17 +135,9 @@ mark_step 'Building DevTools frontend for revisions and uploading to Cloud Stora
 # Keep track of revs uploaded in this iteration, for skipping
 declare -A uploaded_revs
 
+process_revision() {
+    declare REVISION="$1"
 
-# Filter out all duplicates (though RLS_BOT_REVS will deliberately add some dupes to the start)
-REVISION_LIST=$(echo "$REVISION_LIST" | xargs -n 1 | sort -u | xargs)
-
-
-# Start with all rls bot commits, as they as the most important
-RLS_BOT_REVS=$(git log --all --author chrome-release-bot --since 1.days --format=format:%H)
-REVISION_LIST="$RLS_BOT_REVS $REVISION_LIST"
-
-echo "Uploading the following revisions: $(echo $REVISION_LIST)"
-for REVISION in $REVISION_LIST; do
     LOCAL_STORAGE_DIR=/uploader/storage
     if [ -d $LOCAL_STORAGE_DIR ]; then
         rm -rf $LOCAL_STORAGE_DIR
@@ -152,14 +147,6 @@ for REVISION in $REVISION_LIST; do
     META_DIR="$LOCAL_STORAGE_DIR/meta"
     HASH_DIR="$LOCAL_STORAGE_DIR/hash"
     mkdir -p $ZIPS_DIR $REVS_DIR $META_DIR $HASH_DIR
-
-    # Log our progress
-    REVISION_LIST_ARRAY=(${REVISION_LIST})
-    for i in "${!REVISION_LIST_ARRAY[@]}"; do
-       if [[ "${REVISION_LIST_ARRAY[$i]}" = "${REVISION}" ]]; then
-           echo "Processing $(expr ${i} + 1) of ${#REVISION_LIST_ARRAY[@]} total revisions";
-       fi
-    done
 
     # Skip if uploaded in this iteration
     if [[ -v uploaded_revs[$REVISION] ]]; then
@@ -257,4 +244,36 @@ EOF
     gsutil -m cp -n -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD
     # It's been uploaded, officially
     uploaded_revs[$REVISION]=1
+}
+
+function process_rls_revisions() {
+    echo "Checking for new release bot commits…"
+
+    git fetch -f origin || exit $EXIT_CHROMIUM_UPDATE
+    RLS_BOT_REVS=$(git log origin/master --all --author chrome-release-bot --since 1.days --format=format:%H)
+    for RLS_REVISION in $RLS_BOT_REVS; do
+        echo "Processing a release bot revision: $RLS_REVISION"
+        process_revision $RLS_REVISION
+    done
+
+    echo "Done handling release bot commits"
+}
+
+echo "Uploading the following revisions: $(echo $REVISION_LIST)"
+REVISION_LIST_ARRAY=(${REVISION_LIST})
+for REVISION in $REVISION_LIST; do
+    for i in "${!REVISION_LIST_ARRAY[@]}"; do
+       if [[ "${REVISION_LIST_ARRAY[$i]}" = "${REVISION}" ]]; then
+            # Log our progress
+            echo "Processing $(expr ${i} + 1) of ${#REVISION_LIST_ARRAY[@]} total revisions";
+
+            # Process all rls bot commits, as they are the most important.
+            # Only do this every 5 revisions as `git fetch` can take a couple minutes.
+            if [ $(( $(expr ${i} + 1) % 5 )) -eq 0 ]; then
+                process_rls_revisions
+            fi
+       fi
+    done
+
+    process_revision $REVISION
 done

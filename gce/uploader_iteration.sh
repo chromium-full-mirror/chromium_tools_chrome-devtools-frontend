@@ -269,7 +269,7 @@ for REVISION in $REVISION_LIST; do
 
             # Process all rls bot commits, as they are the most important.
             # Only do this every 5 revisions as `git fetch` can take a couple minutes.
-            if [ $(( $(expr ${i} + 1) % 5 )) -eq 0 ]; then
+            if [ $(( $(expr ${i}) % 5 )) -eq 0 ]; then
                 process_rls_revisions
             fi
        fi

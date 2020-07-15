@@ -180,7 +180,7 @@ process_revision() {
     git clean -df || exit $EXIT_BLINK_UPDATE
     git checkout -f $REVISION || exit $EXIT_BLINK_UPDATE
 
-    GYP_CHROMIUM_NO_ACTION=1 gclient sync --delete_unversioned_trees --reset --with_branch_heads || exit $EXIT_BLINK_UPDATE
+    GYP_CHROMIUM_NO_ACTION=1 gclient sync --delete_unversioned_trees --reset --with_branch_heads --force || exit $EXIT_BLINK_UPDATE
 
     echo "Running GN"
     if [ -d out/Default ]; then

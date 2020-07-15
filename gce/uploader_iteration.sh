@@ -262,7 +262,7 @@ function process_rls_revisions() {
     echo "Checking for new release bot commits…"
 
     git fetch -f origin || exit $EXIT_CHROMIUM_UPDATE
-    RLS_BOT_REVS=$(git log origin/master --all --author chrome-release-bot --since 1.days --format=format:%H)
+    RLS_BOT_REVS=$(git log origin/master --all --author "\(chromium-release-autoroll\)\|\(chrome-release-bot\)" --since 1.days --format=format:%H)
     for RLS_REVISION in $RLS_BOT_REVS; do
         echo "Processing a release bot revision: $RLS_REVISION"
         process_revision $RLS_REVISION

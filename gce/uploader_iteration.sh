@@ -130,6 +130,13 @@ mark_step 'Remove blacklist file (no longer needed)'
 rm "$SCRIPT_DIR/blink_revisions_blacklist"
 
 
+function log_duration() {
+    local start=$1
+    local end=$(date +%s.%N)
+    local process_revision_duration=$(echo "($end - $start) * 1000" | bc | sed 's/^\./0./')
+    echo "Processed revision duration: $process_revision_duration"
+}
+
 mark_step 'Building DevTools frontend for revisions and uploading to Cloud Storage'
 
 # Keep track of revs uploaded in this iteration, for skipping
@@ -137,6 +144,7 @@ declare -A uploaded_revs
 
 process_revision() {
     declare REVISION="$1"
+    local start_time=$(date +%s.%N)
 
     LOCAL_STORAGE_DIR=/uploader/storage
     if [ -d $LOCAL_STORAGE_DIR ]; then
@@ -151,16 +159,19 @@ process_revision() {
     # Skip if uploaded in this iteration
     if [[ -v uploaded_revs[$REVISION] ]]; then
       echo "Skip upload. Already uploaded $REVISION in this iteration."
+      log_duration "$start_time"
       continue;
     fi
 
     if grep -w "@$REVISION" "$UPLOADED_REVS_FILE"; then
         echo "Skip upload. Revision $REVISION was uploaded previously."
+        log_duration "$start_time"
         continue
     fi
 
     if echo "$BLINK_REVISIONS_BLACKLIST" | grep -w $REVISION; then
         echo "Skip upload. Revision $REVISION is in the blacklist"
+        log_duration "$start_time"
         continue
     fi
 
@@ -244,6 +255,7 @@ EOF
     gsutil -m cp -n -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD
     # It's been uploaded, officially
     uploaded_revs[$REVISION]=1
+    log_duration "$start_time"
 }
 
 function process_rls_revisions() {

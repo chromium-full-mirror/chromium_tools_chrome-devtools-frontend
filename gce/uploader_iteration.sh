@@ -123,8 +123,8 @@ for BRANCH in $BRANCHES_LIST; do
 done
 #fi
 
-# Filter out all duplicates
-REVISION_LIST=$(echo "$REVISION_LIST" | xargs -n 1 | sort -u | xargs)
+# Filter out all duplicates. https://iridakos.com/programming/2019/05/16/remove-duplicate-lines-preserving-order-linux
+REVISION_LIST=$(echo "$REVISION_LIST" | xargs -n 1 | awk '!x[$0]++' | xargs)
 
 mark_step 'Remove blacklist file (no longer needed)'
 rm "$SCRIPT_DIR/blink_revisions_blacklist"

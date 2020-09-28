@@ -80,8 +80,9 @@ declare -A FIRST_GOOD_COMMITS_AFTER_MERGE=(
 )
 REVISION_LIST=""
 
-# Uncomment the next two lines and matching 'fi' to use a hardcoded revision list:
-#REVISION_LIST="64953db9f4468d309c976ee1823310d82c7ca6af 2843de82f4f5df38df0d1a036d143c0660578094"
+# To use a hardcoded list of revisions,
+# - uncomment the below `if` line and the matching 'fi'
+# - Read the 'priority' comment below and add the selected revisions there.
 #if [ 1 -eq 0 ]; then
 
 for BRANCH in $BRANCHES_LIST; do
@@ -129,12 +130,15 @@ REVISION_LIST=$(echo "$REVISION_LIST" | xargs -n 1 | awk '!x[$0]++' | xargs)
 mark_step 'Remove blacklist file (no longer needed)'
 rm "$SCRIPT_DIR/blink_revisions_blacklist"
 
+# Optional, add any priority revisions at the start.
+# REVISION_LIST=" $REVISION_LIST"
 
 function log_duration() {
     local start=$1
+    local dur_name=$2
     local end=$(date +%s.%N)
-    local process_revision_duration=$(echo "($end - $start) * 1000" | bc | sed 's/^\./0./')
-    echo "Processed revision duration: $process_revision_duration"
+    local process_duration=$(echo "($end - $start) * 1000" | bc | sed 's/^\./0./')
+    echo "Processed $dur_name duration: $process_duration"
 }
 
 mark_step 'Building DevTools frontend for revisions and uploading to Cloud Storage'
@@ -159,26 +163,31 @@ process_revision() {
     # Skip if uploaded in this iteration
     if [[ -v uploaded_revs[$REVISION] ]]; then
       echo "Skip upload. Already uploaded $REVISION in this iteration."
-      log_duration "$start_time"
+      log_duration "$start_time" "revision"
       continue;
     fi
 
     if grep -w "@$REVISION" "$UPLOADED_REVS_FILE"; then
         echo "Skip upload. Revision $REVISION was uploaded previously."
-        log_duration "$start_time"
+        log_duration "$start_time" "revision"
         continue
     fi
 
     if echo "$BLINK_REVISIONS_BLACKLIST" | grep -w $REVISION; then
         echo "Skip upload. Revision $REVISION is in the blacklist"
-        log_duration "$start_time"
+        log_duration "$start_time" "revision"
         continue
     fi
 
     echo "Processing revision: $REVISION"
+
+    local start_checkout_time=$(date +%s.%N)
+    set -x
     git reset --hard || exit $EXIT_BLINK_UPDATE
     git clean -df || exit $EXIT_BLINK_UPDATE
     git checkout -f $REVISION || exit $EXIT_BLINK_UPDATE
+    set +x
+    log_duration "$start_checkout_time" "checkout"
 
     GYP_CHROMIUM_NO_ACTION=1 gclient sync --delete_unversioned_trees --reset --with_branch_heads --force || exit $EXIT_BLINK_UPDATE
 
@@ -255,7 +264,7 @@ EOF
     gsutil -m cp -n -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD
     # It's been uploaded, officially
     uploaded_revs[$REVISION]=1
-    log_duration "$start_time"
+    log_duration "$start_time" "revision"
 }
 
 function process_rls_revisions() {

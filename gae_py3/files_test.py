@@ -22,6 +22,7 @@ VERSION_100 = "100.1.5678.1"
 
 REVISION_1 = "1b8b78f5838ed0b1c69bb4e51ea0252171854915"
 REVISION_2 = "ab8b78f5838ed0b1c69bb4e51ea0252171854915"
+REVISION_6D = "bbb878"
 REVISION_100 = "2b8b78f5838ed0b1c69bb4e51ea0252171854915"
 
 VALID_FILE_A = "valid-A"
@@ -44,6 +45,10 @@ def get_version_from_revision(revision):
     return VERSION_100
 
   return None
+
+
+def extract_from_zip_blob(blobname, filename):  # pylint: disable=W0613
+  return SAMPLE_CONTENT
 
 
 class LocalBucketProviderTest(TestCase):
@@ -188,6 +193,28 @@ class LegacyM99ProviderTest(TestCase):
 
     # No meta content exists
     self.assertIsNone(provider.get_blobname(REVISION_100, VERSION_100))
+
+
+class LegacyM99ShortRevisionProviderTest(TestCase):
+
+  @mock.patch("files.storage")
+  @mock.patch(
+      "files.LegacyM99ShortRevisionProvider.extract_from_zip_blob",
+      side_effect=extract_from_zip_blob)
+  def test_retrieve(self, *mocks):  # pylint: disable=W0613
+    # Generate provider
+    provider = files.LegacyM99ShortRevisionProvider()
+    provider.bucket = MockedBucket({
+        provider.LEGACY_M99_REVS_PATH % REVISION_6D:
+            MockedBlob.from_content(f"{DEMO_ZIP_NAME} \t\n".encode("utf-8")),
+    })
+
+    # Happy path
+    self.assertEqual(
+        provider.retrieve((REVISION_6D, VALID_FILE_A)), SAMPLE_CONTENT)
+
+    # Invalid revision
+    self.assertEqual(provider.retrieve((REVISION_1, VALID_FILE_A)), C)
 
 
 if __name__ == "__main__":

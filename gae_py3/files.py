@@ -181,6 +181,26 @@ class LegacyM99Provider(ZipFileProvider):
     return self.LEGACY_M99_ZIPS_PATH % zip_file_name
 
 
+class LegacyM99ShortRevisionProvider(LegacyM99Provider):
+  """Retrieve devtools-frontend.zip artifacts for 6-digit revisions.
+
+  Initial chrome revisions have been identified by using the first 6
+  digits only. This provider serves artifacts for those revisions.
+  """
+
+  def retrieve(self, params):
+    revision, name = params
+
+    if len(revision) != 6:
+      return CONTINUE_SEARCH
+
+    blobname = self.get_blobname(revision, None)
+    if not blobname:
+      return CONTINUE_SEARCH
+
+    return self.extract_from_zip_blob(blobname, name)
+
+
 # The order is important since the next provider will only be requested if the
 # current provider cannot find a matching file. Providers at the top are less
 # complete but have a lower latency. We use a lazy init approach to avoid call-
@@ -196,6 +216,7 @@ def get_pipeline() -> Pipeline[Tuple[str, str], bytes]:
         LocalBucketProvider(),
         ChromeSignedProvider(),
         LegacyM99Provider(),
+        LegacyM99ShortRevisionProvider(),
     ])
   return _PIPELINE
 

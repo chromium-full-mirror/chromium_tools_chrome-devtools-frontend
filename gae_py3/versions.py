@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, cast
 import requests
 from google.cloud import storage
 
-from config import LOCAL_BUCKET_NAME
+from config import LOCAL_BUCKET
 from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
 
 CHROMIUM_DASH_URL = "https://chromiumdash.appspot.com/fetch_commit?commit="
@@ -76,7 +76,7 @@ class LocalBucketProvider(BaseVersionProvider):
   """Retrieve chrome version from the local bucket."""
 
   def __init__(self):
-    self.bucket = storage.Client().get_bucket(LOCAL_BUCKET_NAME)
+    self.bucket = storage.Client().get_bucket(LOCAL_BUCKET)
 
   def _get_bucket_path(self, revision):
     return f"version_by_revision/{revision}"

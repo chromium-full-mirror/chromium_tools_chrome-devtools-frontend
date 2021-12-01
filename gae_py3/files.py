@@ -11,7 +11,8 @@ from typing import List, Optional, Tuple, cast
 
 from google.cloud import storage
 
-from config import LOCAL_BUCKET_NAME, REMOTE_BUCKET_NAME, REMOTE_BUCKET_PATH
+from config import (CHROME_SIGNED_ARTIFACT_PATH, CHROME_SIGNED_BUCKET,
+                    LOCAL_BUCKET)
 from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
 from versions import get_version_from_revision
 
@@ -28,7 +29,7 @@ class LocalBucketProvider(BaseFileProvider):
   """Retrieve and store files from and to a local (cache) bucket."""
 
   def __init__(self):
-    self.local_bucket = storage.Client().get_bucket(LOCAL_BUCKET_NAME)
+    self.local_bucket = storage.Client().get_bucket(LOCAL_BUCKET)
 
   def get_local_path(self, revision, filename):
     """Return the storage path for a given file within the local bucket."""
@@ -57,10 +58,10 @@ class LocalBucketProvider(BaseFileProvider):
     blob.upload_from_string(content)
 
 
-class RemoteBucketProvider(BaseFileProvider):
+class ChromeSignedBucketProvider(BaseFileProvider):
 
   def __init__(self):
-    self.remote_bucket = storage.Client().get_bucket(REMOTE_BUCKET_NAME)
+    self.remote_bucket = storage.Client().get_bucket(CHROME_SIGNED_BUCKET)
 
   def retrieve(self, params):
     revision, name = params
@@ -74,7 +75,7 @@ class RemoteBucketProvider(BaseFileProvider):
       return CONTINUE_SEARCH
 
     # Retrieve zip archive
-    blob = self.remote_bucket.get_blob(REMOTE_BUCKET_PATH % version)
+    blob = self.remote_bucket.get_blob(CHROME_SIGNED_ARTIFACT_PATH % version)
     if not blob:
       logging.warn(
           "Requested file %s for version %s, but devtools-frontend.zip does "
@@ -112,7 +113,7 @@ def get_pipeline() -> Pipeline[Tuple[str, str], bytes]:
   if _PIPELINE is None:
     _PIPELINE = Pipeline[Tuple[str, str], bytes]([
         LocalBucketProvider(),
-        RemoteBucketProvider(),
+        ChromeSignedBucketProvider(),
     ])
   return _PIPELINE
 

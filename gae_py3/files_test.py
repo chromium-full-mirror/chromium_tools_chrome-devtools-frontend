@@ -11,7 +11,7 @@ from unittest import TestCase, mock
 import pytest
 
 import files
-from config import REMOTE_BUCKET_PATH
+from config import CHROME_SIGNED_ARTIFACT_PATH
 from mocks.google_cloud_storage import MockedBlob, MockedBucket
 
 C = files.CONTINUE_SEARCH
@@ -70,10 +70,10 @@ class LocalBucketProviderTest(TestCase):
     self.assertEqual(provider.retrieve((REVISION, VALID_FILE_B)), C)
 
 
-class RemoteBucketProviderTest(TestCase):
+class ChromeSignedBucketProviderTest(TestCase):
 
   def get_provider(self, initial_blobs=None):
-    provider = files.RemoteBucketProvider()
+    provider = files.ChromeSignedBucketProvider()
     provider.remote_bucket = MockedBucket(initial_blobs)
     return provider
 
@@ -88,7 +88,7 @@ class RemoteBucketProviderTest(TestCase):
 
     # Generate provider
     provider = self.get_provider({
-        REMOTE_BUCKET_PATH % VERSION:
+        CHROME_SIGNED_ARTIFACT_PATH % VERSION:
             MockedBlob.from_content(buffer.getvalue()),
     })
 

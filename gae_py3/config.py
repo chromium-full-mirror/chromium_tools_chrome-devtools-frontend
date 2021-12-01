@@ -5,7 +5,7 @@
 
 import os
 
-REMOTE_BUCKET_NAME = "chrome-unsigned"
-REMOTE_BUCKET_PATH = "desktop-5c0tCh/%s/mac64/devtools-frontend.zip"
+CHROME_SIGNED_BUCKET = "chrome-unsigned"
+CHROME_SIGNED_ARTIFACT_PATH = "desktop-5c0tCh/%s/mac64/devtools-frontend.zip"
 
-LOCAL_BUCKET_NAME = os.getenv("LOCAL_BUCKET")
+LOCAL_BUCKET = os.getenv("LOCAL_BUCKET")

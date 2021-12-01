@@ -8,7 +8,7 @@ from typing import Type
 
 from google.cloud import storage
 
-from config import LOCAL_BUCKET_NAME, REMOTE_BUCKET_NAME
+from config import CHROME_SIGNED_BUCKET, LOCAL_BUCKET
 from versions import (BaseVersionProvider, ChromiumDashProvider,
                       ChromiumRepositoryProvider)
 
@@ -23,23 +23,23 @@ class LocalBucketCheck:
 
   @property
   def is_fulfilled(self) -> bool:
-    return bool(LOCAL_BUCKET_NAME)
+    return bool(LOCAL_BUCKET)
 
 
-class RemoteBucketPermissionCheck:
+class ChromeSignedBucketPermissionCheck:
   """Check access to the remote bucket.
 
   Access bucket information to validate that the READ permission is
   granted for the active GCP service account.
   """
   message = (
-      f"No permissions to access remote bucket {REMOTE_BUCKET_NAME}; check "
+      f"No permissions to access remote bucket {CHROME_SIGNED_BUCKET}; check "
       "permissions")
 
   @property
   def is_fulfilled(self) -> bool:
     try:
-      bucket = storage.Client().get_bucket(REMOTE_BUCKET_NAME)
+      bucket = storage.Client().get_bucket(CHROME_SIGNED_BUCKET)
       return bool(bucket)
     except Exception:
       return False
@@ -88,7 +88,7 @@ class ChromiumRepositoryReachableCheck(BaseVersionProviderReachableCheck):
 def run() -> None:
   checks = [
       LocalBucketCheck(),
-      RemoteBucketPermissionCheck(),
+      ChromeSignedBucketPermissionCheck(),
       ChromiumDashReachableCheck(),
       ChromiumRepositoryReachableCheck(),
   ]

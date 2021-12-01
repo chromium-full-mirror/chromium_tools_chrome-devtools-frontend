@@ -63,20 +63,20 @@ class LocalBucketChecksTest(TestCase):
 
   def test_local_bucket(self):
     with self.monkeypatch.context() as m:
-      m.setattr(sc, "LOCAL_BUCKET_NAME", "my-bucket")
+      m.setattr(sc, "LOCAL_BUCKET", "my-bucket")
       self.assertTrue(sc.LocalBucketCheck().is_fulfilled)
 
 
-class RemoteBucketPermissionCheckTest(TestCase):
+class ChromeSignedBucketPermissionCheckTest(TestCase):
 
   @mock.patch('startup_checks.storage.Client', side_effect=MockStorageClient)
   def test_storage_client(self, *mocks):  # pylint: disable=W0613
-    self.assertTrue(sc.RemoteBucketPermissionCheck().is_fulfilled)
+    self.assertTrue(sc.ChromeSignedBucketPermissionCheck().is_fulfilled)
 
   @mock.patch(
       'startup_checks.storage.Client', side_effect=MockInvalidStorageClient)
   def test_missing_permissions(self, *mocks):  # pylint: disable=W0613
-    self.assertFalse(sc.RemoteBucketPermissionCheck().is_fulfilled)
+    self.assertFalse(sc.ChromeSignedBucketPermissionCheck().is_fulfilled)
 
 
 class BaseVersionProviderReachableTest(TestCase):

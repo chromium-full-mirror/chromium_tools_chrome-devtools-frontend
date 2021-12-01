@@ -118,6 +118,11 @@ class ChromiumDashProvider(BaseVersionProvider):
       return CONTINUE_SEARCH
 
     version = response.get("earliest")
+    if version is None:
+      logging.warning("Revision %s does not have a version within chromiumdash",
+                      revision)
+      return CONTINUE_SEARCH
+
     if not is_valid_version(version):
       logging.error("Invalid version %s received from chromiumdash", version)
       return CONTINUE_SEARCH
@@ -211,4 +216,10 @@ def get_version_from_revision(revision: str) -> Optional[str]:
     logging.info('Invalid revision format %s', revision)
     return None
 
-  return get_pipeline().retrieve(revision)
+  version = get_pipeline().retrieve(revision)
+  if not version:
+    logging.info(
+        "Trying to resolve revison %s, but no version can be determined",
+        revision)
+
+  return version

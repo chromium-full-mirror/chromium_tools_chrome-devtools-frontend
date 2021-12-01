@@ -157,6 +157,9 @@ def mocked_dash_get(url, timeout=10):  # pylint: disable=W0613
   if url == base % INVALID_REVISION_NO_3:
     return MockedResponse('{"earliest": "940460671"}', 200)
 
+  if url == base % INVALID_REVISION_NO_4:
+    return MockedResponse('{"earliest": null}', 200)
+
   raise NotImplementedError(f"Url {url} not mocked")
 
 
@@ -171,6 +174,7 @@ class ChromiumDashProviderTest(TestCase):
     self.assertEqual(provider.retrieve(INVALID_REVISION_NO_1), C)
     self.assertEqual(provider.retrieve(INVALID_REVISION_NO_2), C)
     self.assertEqual(provider.retrieve(INVALID_REVISION_NO_3), C)
+    self.assertEqual(provider.retrieve(INVALID_REVISION_NO_4), C)
 
 
 def mocked_repository_get(url, timeout=10):  # pylint: disable=W0613

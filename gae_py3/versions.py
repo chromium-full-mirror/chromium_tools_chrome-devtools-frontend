@@ -141,17 +141,19 @@ class ChromiumRepositoryProvider(BaseVersionProvider):
   refer to the correct revisions (ee5e6b… and 57aabc…).
   """
 
+  TIMEOUT = 10
+
   def retrieve(self, revision):
     url = REPOSITORY_URL % revision
     try:
-      response = requests.get(url, timeout=2)
+      response = requests.get(url, timeout=self.TIMEOUT)
       if response.status_code == 404:
         logging.info('Revision %s not found in chromium repository', revision)
         return DOES_NOT_EXIST
     except requests.exceptions.ReadTimeout:
       logging.warning(
-          '2s timeout reached for revision %s in chromium '
-          'repository', revision)
+          '%ss timeout reached for revision %s in chromium repository',
+          self.TIMEOUT, revision)
       return CONTINUE_SEARCH
 
     # Parse version

@@ -5,6 +5,8 @@
 
 import os
 
+MAX_CACHE_AGE = 7 * 24 * 60 * 60
+
 CHROME_SIGNED_BUCKET = "chrome-unsigned"
 CHROME_SIGNED_ARTIFACT_PATH = "desktop-5c0tCh/%s/mac64/devtools-frontend.zip"
 

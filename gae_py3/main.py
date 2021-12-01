@@ -10,6 +10,7 @@ import mimetypes
 import flask
 
 import startup_checks
+from config import MAX_CACHE_AGE
 from files import get_file
 
 
@@ -21,7 +22,16 @@ class StartupCheckFlask(flask.Flask):
     return super().run(*args, **kwargs)
 
 
-def process_response(response: flask.Response) -> flask.Response:
+def create_file_response(filename: str, content: bytes) -> flask.Response:
+  # Content Type
+  content_type = mimetypes.guess_type(filename)[0] or "text/plain"
+
+  # Generate response
+  response = flask.Response(content)
+  response.headers["Content-Type"] = content_type
+  response.headers["Cache-Control"] = f"public, max-age={MAX_CACHE_AGE}"
+  response.headers['Access-Control-Allow-Origin'] = '*'
+
   # Gzip the response if supported by the client
   encodings = flask.request.headers.get("accept-encoding")
   if encodings and "gzip" in encodings.replace(" ", "").split(","):
@@ -62,13 +72,7 @@ def serve_rev(revision: str, filename: str) -> flask.Response:
   if content is None:
     return flask.abort(404)
 
-  # Content Type
-  content_type = mimetypes.guess_type(filename)[0] or "text/plain"
-
-  # Generate response
-  response = flask.Response(content)
-  response.headers["Content-Type"] = content_type
-  return process_response(response)
+  return create_file_response(filename, content)
 
 
 @app.route("/serve_file/@<string:revision>/<path:filename>")

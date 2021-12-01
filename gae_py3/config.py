@@ -9,5 +9,9 @@ MAX_CACHE_AGE = 7 * 24 * 60 * 60
 
 CHROME_SIGNED_BUCKET = "chrome-unsigned"
 CHROME_SIGNED_ARTIFACT_PATH = "desktop-5c0tCh/%s/mac64/devtools-frontend.zip"
+CHROME_SIGNED_ZIP_BASE_DIR = (
+    "devtools-frontend/gen/third_party/devtools-frontend/src/front_end/")
+
+LEGACY_BUCKET = "chrome-devtools-frontend"
 
 LOCAL_BUCKET = os.getenv("LOCAL_BUCKET")

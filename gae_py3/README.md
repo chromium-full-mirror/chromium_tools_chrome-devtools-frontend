@@ -18,12 +18,11 @@ vpython3 -m pytest
 
 ## Code Cleanup
 While currently not enforced, you can run
-
 ```
 pytype . && isort --gitignore . && yapf -irp --exclude '*.pyi'  . && docformatter -ir .
 ```
-
 within this directory to type check (*pytype*) and format (*yapf*) the code, sort dependencies (*isort*), and format docstrings (*docformatter*).
 
 ## Third-party libraries
-If you add a third-party library, add them to `.vpython3` for CI validation and `requirements.txt` for deployment.
+Third-party libraries need to be added to `.vpython3` for CI jobs and to `requirements.in` for deployment. This project uses hash-checking mode to protect against remote tampering. Hashes must be added to `requirements.txt` by running
+```pip-compile --allow-unsafe --generate-hashes requirements.in```

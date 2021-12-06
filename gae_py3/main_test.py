@@ -24,7 +24,7 @@ UNKNOWN_EXTENSION = "demo.invalid-extension"
 INVALID_FILE = "invalid-file.txt"
 
 
-def get_file(revision: str, filename: str) -> Optional[bytes]:
+def get_file_from_revision(revision: str, filename: str) -> Optional[bytes]:
   valid_filenames = {
       HTML_FILE,
       UNKNOWN_EXTENSION,
@@ -50,7 +50,7 @@ def flask_request():
 
 class DevtoolsFrontendServerTest(TestCase):
 
-  @mock.patch('main.get_file', side_effect=get_file)
+  @mock.patch('main.get_file_from_revision', side_effect=get_file_from_revision)
   def test_serve_rev(self, *mocks):  # pylint: disable=W0613
     with main.app.test_client() as c:
       # Happy path

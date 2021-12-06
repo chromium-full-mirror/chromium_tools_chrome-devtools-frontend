@@ -6,9 +6,9 @@ DevTools Frontend serves static assets at chrome-devtools-frontend.appspot.com f
 3. *Localisation files.* Most localisation files are excluded from DevTools and only loaded on demand.
 
 ## Overview
-For incoming user requests, the app (1) matches the requested revision to the first chrome version which includes the revision, (2) downloads the archive from Google's internal `chrome-unsigned` bucket to this app, (3) extracts the requested file, and (4) returns it to the user.
+For incoming http requests, the app (1) matches the requested revision to the first chrome version which includes the revision, (2) downloads the archive from Google's internal `chrome-signed` bucket to this app, (3) extracts the requested file, and (4) returns it to the user. The file – requested once – will be stored on a local bucket to improve performance of subsequent requests.
 
-The file – requested once – will be stored on a local bucket to improve performance of subsequent requests.
+Files until Chrome version M99 are served from the local bucket directly without archive retrieval and extraction.
 
 ## Testing
 From command line, run:

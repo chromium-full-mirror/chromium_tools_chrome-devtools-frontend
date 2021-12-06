@@ -11,7 +11,7 @@ import flask
 
 import startup_checks
 from config import MAX_CACHE_AGE
-from files import get_file
+from files import get_file_from_revision, get_file_from_version
 
 
 # Custom flask server to execute startup checks before serving files
@@ -68,7 +68,7 @@ def serve_rev(revision: str, filename: str) -> flask.Response:
     500: Unhandled code exceptions.
   """
   # Retrieve file for revision
-  content = get_file(revision, filename)
+  content = get_file_from_revision(revision, filename)
   if content is None:
     return flask.abort(404)
 
@@ -79,6 +79,25 @@ def serve_rev(revision: str, filename: str) -> flask.Response:
 def serve_file(revision: str, filename: str) -> flask.Response:
   # We keep this endpoint for legacy reasons
   return serve_rev(revision, filename)
+
+
+@app.route("/static/<string:version>/<path:filename>")
+def serve_static(version: str, filename: str) -> flask.Response:
+  """Return the devtools frontend file for a given version from the legacy
+  bucket.
+
+  Returns:
+    200: Existing revision, remote archive and file.
+    404: Invalid or non-existing revisions.
+    404: Non-existing files within the zip-archive.
+    500: Unhandled code exceptions.
+  """
+  # Retrieve file for revision
+  content = get_file_from_version(version, filename)
+  if content is None:
+    return flask.abort(404)
+
+  return create_file_response(filename, content)
 
 
 if __name__ == "__main__":

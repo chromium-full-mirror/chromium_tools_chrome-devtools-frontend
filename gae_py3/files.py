@@ -15,7 +15,7 @@ from google.cloud import storage
 from config import (CHROME_SIGNED_ARTIFACT_PATH, CHROME_SIGNED_BUCKET,
                     CHROME_SIGNED_ZIP_BASE_DIR, LEGACY_BUCKET, LOCAL_BUCKET)
 from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
-from versions import get_version_from_revision
+from versions import get_version_from_revision, is_valid_version
 
 ZIP_BASE_DIR = (
     "devtools-frontend/gen/third_party/devtools-frontend/src/front_end/")
@@ -150,7 +150,7 @@ class ChromeSignedProvider(ZipFileProvider):
 class LegacyM99Provider(ZipFileProvider):
   """Retrieve devtools-frontend.zip artifacts for legacy revisions.
 
-  Artifacts have been uploaded to the local bucket till M99. This
+  Artifacts are have been uploaded to the local bucket till M99. This
   provider supports requests for the 40-digit revision format only.
   """
 
@@ -201,35 +201,90 @@ class LegacyM99ShortRevisionProvider(LegacyM99Provider):
     return self.extract_from_zip_blob(blobname, name)
 
 
+class StaticVersionProvider(LegacyM99Provider):
+  """Retrieve devtools-frontend.zip artifacts for legacy versions."""
+
+  LEGACY_M99_VERS_PATH = "vers/%s"
+
+  def get_storage_client(self):
+    return storage.Client.create_anonymous_client()
+
+  def get_bucketname(self):
+    return LEGACY_BUCKET
+
+  def get_meta_filename(self, revision, version):  # pylint: disable=W0613
+    return self.LEGACY_M99_VERS_PATH % version
+
+  def retrieve(self, params):
+    version, name = params
+
+    if not is_valid_version(version):
+      return CONTINUE_SEARCH
+
+    # Artifacts are not available for patch versions, so we replace the patch
+    # number with 0
+    version = re.sub(r"\.\d+$", ".0", version)
+
+    blobname = self.get_blobname(None, version)
+    if not blobname:
+      return CONTINUE_SEARCH
+
+    return self.extract_from_zip_blob(blobname, name)
+
+
 # The order is important since the next provider will only be requested if the
 # current provider cannot find a matching file. Providers at the top are less
 # complete but have a lower latency. We use a lazy init approach to avoid call-
 # outs when starting the app.
 
-_PIPELINE = None
+_REVISION_PIPELINE = None
+_VERSION_PIPELINE = None
 
 
-def get_pipeline() -> Pipeline[Tuple[str, str], bytes]:
-  global _PIPELINE
-  if _PIPELINE is None:
-    _PIPELINE = Pipeline[Tuple[str, str], bytes]([
+def get_revision_pipeline() -> Pipeline[Tuple[str, str], bytes]:
+  global _REVISION_PIPELINE
+  if _REVISION_PIPELINE is None:
+    _REVISION_PIPELINE = Pipeline[Tuple[str, str], bytes]([
         LocalBucketProvider(),
         ChromeSignedProvider(),
         LegacyM99Provider(),
         LegacyM99ShortRevisionProvider(),
     ])
-  return _PIPELINE
+  return _REVISION_PIPELINE
 
 
-def get_file(revision: str, filename: str) -> Optional[bytes]:
-  """Return the content of a file for a specific revision.
+def get_version_pipeline() -> Pipeline[Tuple[str, str], bytes]:
+  global _VERSION_PIPELINE
+  if _VERSION_PIPELINE is None:
+    _VERSION_PIPELINE = Pipeline[Tuple[str, str], bytes]([
+        StaticVersionProvider(),
+    ])
+  return _VERSION_PIPELINE
+
+
+def get_file_from_revision(revision: str, filename: str) -> Optional[bytes]:
+  """Return the content of a file from a revision.
 
   Args:
-    revision (str): Chrome revision <major.minor.build.patch>
+    revision (str): Chrome revision
     filename (str): filepath without starting slash /
 
   Returns:
     Optional[bytes]: File content or None if no file was retrieved
   """
   params = revision, filename
-  return get_pipeline().retrieve(params)
+  return get_revision_pipeline().retrieve(params)
+
+
+def get_file_from_version(version: str, filename: str) -> Optional[bytes]:
+  """Return the content of a file from a version.
+
+  Args:
+    version (str): Chrome version <major.minor.build.patch>
+    filename (str): filepath without starting slash /
+
+  Returns:
+    Optional[bytes]: File content or None if no file was retrieved
+  """
+  params = version, filename
+  return get_version_pipeline().retrieve(params)

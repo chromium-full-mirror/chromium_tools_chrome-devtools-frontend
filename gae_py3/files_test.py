@@ -17,8 +17,10 @@ C = files.CONTINUE_SEARCH
 D = files.DOES_NOT_EXIST
 
 VERSION_1 = "1.1.1.1"
+VERSION_1_PATCH_0 = "1.1.1.0"
 VERSION_2 = "2.1.9.1"
 VERSION_100 = "100.1.5678.1"
+INVALID_VERSION = "100.1.5678"
 
 REVISION_1 = "1b8b78f5838ed0b1c69bb4e51ea0252171854915"
 REVISION_2 = "ab8b78f5838ed0b1c69bb4e51ea0252171854915"
@@ -215,6 +217,31 @@ class LegacyM99ShortRevisionProviderTest(TestCase):
 
     # Invalid revision
     self.assertEqual(provider.retrieve((REVISION_1, VALID_FILE_A)), C)
+
+
+class StaticVersionProviderTest(TestCase):
+
+  @mock.patch("files.storage")
+  @mock.patch(
+      "files.StaticVersionProvider.extract_from_zip_blob",
+      side_effect=extract_from_zip_blob)
+  def test_retrieve(self, *mocks):  # pylint: disable=W0613
+    # Generate provider
+    provider = files.StaticVersionProvider()
+    provider.bucket = MockedBucket({
+        provider.LEGACY_M99_VERS_PATH % VERSION_1_PATCH_0:
+            MockedBlob.from_content(f"{DEMO_ZIP_NAME} \t\n".encode("utf-8")),
+    })
+
+    # Happy path
+    self.assertEqual(
+        provider.retrieve((VERSION_1, VALID_FILE_A)), SAMPLE_CONTENT)
+
+    # No zip vers file
+    self.assertEqual(provider.retrieve((VERSION_2, VALID_FILE_A)), C)
+
+    # Invalid version
+    self.assertEqual(provider.retrieve((INVALID_VERSION, VALID_FILE_A)), C)
 
 
 if __name__ == "__main__":

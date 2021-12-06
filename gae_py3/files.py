@@ -15,7 +15,8 @@ from google.cloud import storage
 from config import (CHROME_SIGNED_ARTIFACT_PATH, CHROME_SIGNED_BUCKET,
                     CHROME_SIGNED_ZIP_BASE_DIR, LEGACY_BUCKET, LOCAL_BUCKET)
 from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
-from versions import get_version_from_revision, is_valid_version
+from versions import (get_version_from_revision, is_valid_revision,
+                      is_valid_version)
 
 ZIP_BASE_DIR = (
     "devtools-frontend/gen/third_party/devtools-frontend/src/front_end/")
@@ -75,11 +76,12 @@ class ZipFileProvider(BaseFileProvider, ABC):
   def get_blobname(self, revision, version):
     pass
 
-  def is_active(self, major_version):  # pylint: disable=W0613
-    return True
-
+  @abstractmethod
   def get_zip_base_dir(self):
-    return ''
+    pass
+
+  def applies_to_version(self, major_version):  # pylint: disable=W0613
+    return True
 
   def extract_from_zip_blob(self, blobname, filename):
     # Retrieve zip archive
@@ -101,8 +103,8 @@ class ZipFileProvider(BaseFileProvider, ABC):
       try:
         return zip_file.read(path)
       except KeyError:  # If the requested file does not exist
-        logging.info("Requested file %s, but file does not exist in %s",
-                     filename, blobname)
+        logging.info("File %s not found in gs://%s/%s", filename,
+                     self.get_bucketname(), blobname)
         return DOES_NOT_EXIST
 
   def retrieve(self, params):
@@ -110,14 +112,18 @@ class ZipFileProvider(BaseFileProvider, ABC):
 
     version = get_version_from_revision(revision)
     if version is None:
+      logging.info("Skip provider; no version found for revision %s", revision)
       return CONTINUE_SEARCH
 
     major = int(version.split(".")[0])
-    if not self.is_active(major):
+    if not self.applies_to_version(major):
+      logging.info("Skip provider; major version %s not applicable", major)
       return CONTINUE_SEARCH
 
     blobname = self.get_blobname(revision, version)
     if blobname is None:
+      logging.info("Skip provider; no zip-archive found for revision %s",
+                   revision)
       return CONTINUE_SEARCH
 
     return self.extract_from_zip_blob(blobname, name)
@@ -137,7 +143,7 @@ class ChromeSignedProvider(ZipFileProvider):
   def get_zip_base_dir(self):
     return CHROME_SIGNED_ZIP_BASE_DIR
 
-  def is_active(self, major_version):
+  def applies_to_version(self, major_version):
     return major_version >= 100
 
   def get_blobname(self, revision, version):  # pylint: disable=W0613
@@ -147,11 +153,10 @@ class ChromeSignedProvider(ZipFileProvider):
     return CHROME_SIGNED_ARTIFACT_PATH % version
 
 
-class LegacyM99Provider(ZipFileProvider):
+class LegacyM99Provider(ZipFileProvider, ABC):
   """Retrieve devtools-frontend.zip artifacts for legacy revisions.
 
-  Artifacts are have been uploaded to the local bucket till M99. This
-  provider supports requests for the 40-digit revision format only.
+  Artifacts have been uploaded to the local bucket till M99.
   """
 
   LEGACY_M99_REVS_PATH = "revs/@%s"
@@ -163,8 +168,8 @@ class LegacyM99Provider(ZipFileProvider):
   def get_bucketname(self):
     return LEGACY_BUCKET
 
-  def is_active(self, major_version):
-    return major_version <= 99
+  def get_zip_base_dir(self):
+    return ''
 
   def get_meta_filename(self, revision, version):  # pylint: disable=W0613
     return self.LEGACY_M99_REVS_PATH % revision
@@ -181,21 +186,39 @@ class LegacyM99Provider(ZipFileProvider):
     return self.LEGACY_M99_ZIPS_PATH % zip_file_name
 
 
+class LegacyM99LongRevisionProvider(LegacyM99Provider):
+  """Retrieve devtools-frontend.zip artifacts for 40-digit revisions."""
+
+  def applies_to_version(self, major_version):
+    return major_version <= 99
+
+
 class LegacyM99ShortRevisionProvider(LegacyM99Provider):
   """Retrieve devtools-frontend.zip artifacts for 6-digit revisions.
 
   Initial chrome revisions have been identified by using the first 6
   digits only. This provider serves artifacts for those revisions.
+
+  6-digit revisions are ambiguous within the Chromium project, and a mapping to
+  a specific version is not possible. Chromium uses 40-digit revisions more
+  recently. This provider assumes that all requested 6-digit versions origin
+  from pre-M100 versions and searches for corresponding files on the legacy
+  bucket.
+
+  The version check is skipped for these short revisions.
   """
 
   def retrieve(self, params):
     revision, name = params
 
-    if len(revision) != 6:
+    if not is_valid_revision(revision, 6):
+      logging.info("Skip provider; revision %s not applicable", revision)
       return CONTINUE_SEARCH
 
     blobname = self.get_blobname(revision, None)
     if not blobname:
+      logging.info("Skip provider; no zip-archive found for revision %s",
+                   revision)
       return CONTINUE_SEARCH
 
     return self.extract_from_zip_blob(blobname, name)
@@ -219,6 +242,7 @@ class StaticVersionProvider(LegacyM99Provider):
     version, name = params
 
     if not is_valid_version(version):
+      logging.warning("Skip provider; invalid version %s provided", version)
       return CONTINUE_SEARCH
 
     # Artifacts are not available for patch versions, so we replace the patch
@@ -227,6 +251,8 @@ class StaticVersionProvider(LegacyM99Provider):
 
     blobname = self.get_blobname(None, version)
     if not blobname:
+      logging.info("Skip provider; no zip-archive found for version %s",
+                   version)
       return CONTINUE_SEARCH
 
     return self.extract_from_zip_blob(blobname, name)

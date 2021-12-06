@@ -14,8 +14,9 @@ import requests
 import versions
 from mocks.google_cloud_storage import MockedBlob, MockedBucket
 
-VALID_REVISION_NO_A = "1b8b78f5838ed0b1c69bb4e51ea0252171854915"
-VALID_REVISION_NO_B = "2b8b78f5838ed0b1c69bb4e51ea0252171854915"
+VALID_6D_REVISION_NO_A = "1b8b78"
+VALID_40D_REVISION_NO_A = "1b8b78f5838ed0b1c69bb4e51ea0252171854915"
+VALID_40D_REVISION_NO_B = "2b8b78f5838ed0b1c69bb4e51ea0252171854915"
 INVALID_REVISION_NO_1 = "a18b78f5838ed0b1c69bb4e51ea0252171854915"
 INVALID_REVISION_NO_2 = "b18b78f5838ed0b1c69bb4e51ea0252171854915"
 INVALID_REVISION_NO_3 = "c18b78f5838ed0b1c69bb4e51ea0252171854915"
@@ -62,12 +63,14 @@ class IsValidVersionTest(TestCase):
 class IsValidRevisionTest(TestCase):
 
   def test_valid_revisions(self):
-    self.assertTrue(versions.is_valid_revision(VALID_REVISION_NO_A))
+    self.assertTrue(versions.is_valid_revision(VALID_40D_REVISION_NO_A))
+    self.assertTrue(versions.is_valid_revision(VALID_6D_REVISION_NO_A, 6))
 
   def test_invalid_revisions(self):
     self.assertFalse(versions.is_valid_revision(INVALID_REVISION_FORMAT_1))
     self.assertFalse(versions.is_valid_revision(INVALID_REVISION_FORMAT_2))
     self.assertFalse(versions.is_valid_revision(INVALID_REVISION_FORMAT_3))
+    self.assertFalse(versions.is_valid_revision(VALID_40D_REVISION_NO_B, 6))
 
 
 class LocalMemoryProviderTest(TestCase):
@@ -75,11 +78,11 @@ class LocalMemoryProviderTest(TestCase):
   def test_retrieve(self):
     provider = versions.LocalMemoryProvider()
     provider.version_by_revision = {
-        VALID_REVISION_NO_A: "94.0.4606.71",
+        VALID_40D_REVISION_NO_A: "94.0.4606.71",
         INVALID_REVISION_NO_1: None,
     }
 
-    self.assertEqual(provider.retrieve(VALID_REVISION_NO_A), "94.0.4606.71")
+    self.assertEqual(provider.retrieve(VALID_40D_REVISION_NO_A), "94.0.4606.71")
     self.assertIsNone(provider.retrieve(INVALID_REVISION_NO_1))
 
     C = versions.CONTINUE_SEARCH
@@ -89,11 +92,11 @@ class LocalMemoryProviderTest(TestCase):
     provider = versions.LocalMemoryProvider()
 
     # Version and None is CACHED if returned by ANOTHER provider
-    provider.process_response(None, VALID_REVISION_NO_A, "1.1.1.1")
-    provider.process_response(None, VALID_REVISION_NO_B, None)
+    provider.process_response(None, VALID_40D_REVISION_NO_A, "1.1.1.1")
+    provider.process_response(None, VALID_40D_REVISION_NO_B, None)
 
-    self.assertEqual(provider.retrieve(VALID_REVISION_NO_A), "1.1.1.1")
-    self.assertIsNone(provider.retrieve(VALID_REVISION_NO_B))
+    self.assertEqual(provider.retrieve(VALID_40D_REVISION_NO_A), "1.1.1.1")
+    self.assertIsNone(provider.retrieve(VALID_40D_REVISION_NO_B))
 
     # Version is NOT CACHED if returned by the SAME provider
     provider = versions.LocalMemoryProvider()
@@ -113,11 +116,11 @@ class LocalBucketProviderTest(TestCase):
   @mock.patch("versions.storage")
   def test_retrieve(self, *mocks):  # pylint: disable=W0613
     provider = self.get_provider({
-        f"version_by_revision/{VALID_REVISION_NO_A}":
+        f"version_by_revision/{VALID_40D_REVISION_NO_A}":
             MockedBlob.from_content(b"94.0.4606.71"),
     })
 
-    self.assertEqual(provider.retrieve(VALID_REVISION_NO_A), "94.0.4606.71")
+    self.assertEqual(provider.retrieve(VALID_40D_REVISION_NO_A), "94.0.4606.71")
 
     C = versions.CONTINUE_SEARCH
     self.assertEqual(provider.retrieve(INVALID_REVISION_NO_1), C)
@@ -127,8 +130,8 @@ class LocalBucketProviderTest(TestCase):
     provider = self.get_provider()
 
     # Version is CACHED if returned by ANOTHER provider
-    provider.process_response(None, VALID_REVISION_NO_A, "1.1.1.1")
-    self.assertEqual(provider.retrieve(VALID_REVISION_NO_A), "1.1.1.1")
+    provider.process_response(None, VALID_40D_REVISION_NO_A, "1.1.1.1")
+    self.assertEqual(provider.retrieve(VALID_40D_REVISION_NO_A), "1.1.1.1")
 
     # Response None is NOT CACHED
     C = versions.CONTINUE_SEARCH
@@ -145,7 +148,7 @@ class LocalBucketProviderTest(TestCase):
 def mocked_dash_get(url, timeout=10):  # pylint: disable=W0613
   base = "https://chromiumdash.appspot.com/fetch_commit?commit=%s"
 
-  if url == base % VALID_REVISION_NO_A:
+  if url == base % VALID_40D_REVISION_NO_A:
     return MockedResponse('{"earliest": "94.0.4606.71"}', 200)
 
   if url == base % INVALID_REVISION_NO_1:
@@ -168,7 +171,7 @@ class ChromiumDashProviderTest(TestCase):
   @mock.patch("versions.requests.get", side_effect=mocked_dash_get)
   def test_retrieve(self, *mocks):  # pylint: disable=W0613
     provider = versions.ChromiumDashProvider()
-    self.assertEqual(provider.retrieve(VALID_REVISION_NO_A), "94.0.4606.71")
+    self.assertEqual(provider.retrieve(VALID_40D_REVISION_NO_A), "94.0.4606.71")
 
     C = versions.CONTINUE_SEARCH
     self.assertEqual(provider.retrieve(INVALID_REVISION_NO_1), C)
@@ -181,7 +184,7 @@ def mocked_repository_get(url, timeout=10):  # pylint: disable=W0613
   base = ("https://chromium.googlesource.com/chromium/src/+/%s"
           "/chrome/VERSION?format=TEXT")
 
-  if url == base % VALID_REVISION_NO_A:
+  if url == base % VALID_40D_REVISION_NO_A:
     return MockedResponse(
         base64.b64encode(b"MAJOR=94\nMINOR=0\nBUILD=4606\nPATCH=71\n"), 200)
 
@@ -205,7 +208,7 @@ class ChromiumRepositoryProviderTest(TestCase):
   @mock.patch("versions.requests.get", side_effect=mocked_repository_get)
   def test_retrieve(self, *mocks):  # pylint: disable=W0613
     provider = versions.ChromiumRepositoryProvider()
-    self.assertEqual(provider.retrieve(VALID_REVISION_NO_A), "94.0.4606.71")
+    self.assertEqual(provider.retrieve(VALID_40D_REVISION_NO_A), "94.0.4606.71")
 
     D = versions.DOES_NOT_EXIST
     self.assertEqual(provider.retrieve(INVALID_REVISION_NO_1), D)

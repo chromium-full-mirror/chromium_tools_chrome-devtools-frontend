@@ -25,7 +25,6 @@ VERSION_PATTERN = re.compile(r"^[1-9]\d*\.\d*\.[1-9]\d*\.\d*$")
 VERSION_FILE_PATTERN = re.compile(
     r"^MAJOR=(?P<major>\d+)\nMINOR=(?P<minor>\d+)\nBUILD=(?P<build>\d+)\n"
     r"PATCH=(?P<patch>\d+)\n$")
-REVISION_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 
 
 def is_valid_version(version) -> bool:
@@ -38,9 +37,13 @@ def is_valid_version(version) -> bool:
   return version == f"{major}.{minor}.{build}.{patch}"
 
 
-def is_valid_revision(revision):
-  """Validate revision consists of 40 hexadecimal characters."""
-  return REVISION_PATTERN.match(revision) is not None
+def is_valid_revision(revision, length=40):
+  """Validate revision consists of hexadecimal characters with a given length.
+
+  First Chromium versions have used 6-digit hashes, while more recent
+  revisions use 40-digit hashes.
+  """
+  return re.match(r"^[0-9a-f]{%s}$" % length, revision) is not None
 
 
 class BaseVersionProvider(BaseProvider[str, str], ABC):

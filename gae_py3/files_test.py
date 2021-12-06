@@ -93,7 +93,7 @@ class MockZipFileProvider(files.ZipFileProvider):
 
   def __init__(self):
     self.get_blobname_calls = 0
-    self.is_active_calls = 0
+    self.applies_to_version_calls = 0
     super().__init__()
 
   def get_bucketname(self):
@@ -108,8 +108,8 @@ class MockZipFileProvider(files.ZipFileProvider):
   def get_zip_base_dir(self):
     return self.TEST_ZIP_PATH
 
-  def is_active(self, major_version):
-    self.is_active_calls += 1
+  def applies_to_version(self, major_version):
+    self.applies_to_version_calls += 1
     return major_version < 5
 
 
@@ -166,7 +166,7 @@ class ZipFileProviderTest(TestCase):
   def test_retrieve_inactive_major(self, *mocks):  # pylint: disable=W0613
     provider = self.get_provider()
     self.assertEqual(provider.retrieve((REVISION_100, VALID_FILE_A)), C)
-    self.assertEqual(provider.is_active_calls, 1)
+    self.assertEqual(provider.applies_to_version_calls, 1)
 
   @mock.patch("files.storage")
   @mock.patch(

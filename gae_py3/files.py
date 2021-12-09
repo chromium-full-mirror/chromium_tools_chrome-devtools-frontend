@@ -273,7 +273,7 @@ def get_revision_pipeline() -> Pipeline[Tuple[str, str], bytes]:
     _REVISION_PIPELINE = Pipeline[Tuple[str, str], bytes]([
         LocalBucketProvider(),
         ChromeSignedProvider(),
-        LegacyM99Provider(),
+        LegacyM99LongRevisionProvider(),
         LegacyM99ShortRevisionProvider(),
     ])
   return _REVISION_PIPELINE

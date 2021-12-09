@@ -177,12 +177,12 @@ class ZipFileProviderTest(TestCase):
     self.assertEqual(provider.get_blobname_calls, 1)
 
 
-class LegacyM99ProviderTest(TestCase):
+class LegacyM99ZipProviderTest(TestCase):
 
   @mock.patch("files.storage")
   def test_get_blobname(self, *mocks):  # pylint: disable=W0613
     # Generate provider
-    provider = files.LegacyM99Provider()
+    provider = files.LegacyM99ZipProvider()
     provider.bucket = MockedBucket({
         provider.LEGACY_M99_REVS_PATH % REVISION_1:
             MockedBlob.from_content(f"{DEMO_ZIP_NAME} \t\n".encode("utf-8")),
@@ -219,15 +219,15 @@ class LegacyM99ShortRevisionProviderTest(TestCase):
     self.assertEqual(provider.retrieve((REVISION_1, VALID_FILE_A)), C)
 
 
-class StaticVersionProviderTest(TestCase):
+class LegacyM99StaticVersionProviderTest(TestCase):
 
   @mock.patch("files.storage")
   @mock.patch(
-      "files.StaticVersionProvider.extract_from_zip_blob",
+      "files.LegacyM99StaticVersionProvider.extract_from_zip_blob",
       side_effect=extract_from_zip_blob)
   def test_retrieve(self, *mocks):  # pylint: disable=W0613
     # Generate provider
-    provider = files.StaticVersionProvider()
+    provider = files.LegacyM99StaticVersionProvider()
     provider.bucket = MockedBucket({
         provider.LEGACY_M99_VERS_PATH % VERSION_1_PATCH_0:
             MockedBlob.from_content(f"{DEMO_ZIP_NAME} \t\n".encode("utf-8")),
@@ -242,6 +242,44 @@ class StaticVersionProviderTest(TestCase):
 
     # Invalid version
     self.assertEqual(provider.retrieve((INVALID_VERSION, VALID_FILE_A)), C)
+
+
+class LegacyM99FilesProviderTest(TestCase):
+  VALID_SHA_HASH_A = "220bcaa974b936128173b5ec89115d354223f8ab"
+  INVALID_SHA_HASH_1 = "91abcaa974b936128173b5ec89115d354223f6cc"
+
+  def get_provider(self):
+    provider = files.LegacyM99FilesProvider()
+
+    meta_path = provider.LEGACY_M99_META_PATH % REVISION_1
+    hashed_file_path = provider.LEGACY_M99_HASH_PATH % self.VALID_SHA_HASH_A
+
+    provider.bucket = MockedBucket({
+        meta_path:
+            MockedBlob.from_content((
+                f"{self.VALID_SHA_HASH_A}:{VALID_FILE_A}\n"
+                f"{self.INVALID_SHA_HASH_1}:{INVALID_FILE_1}\n").encode("utf-8")
+                                   ),
+        hashed_file_path:
+            MockedBlob.from_content(SAMPLE_CONTENT),
+    })
+
+    return provider
+
+  @mock.patch("files.storage")
+  def test_retrieve(self, *mocks):  # pylint: disable=W0613
+    provider = self.get_provider()
+    self.assertEqual(
+        provider.retrieve((REVISION_1, VALID_FILE_A)), SAMPLE_CONTENT)
+
+    # No ToC meta file
+    self.assertEqual(provider.retrieve((REVISION_2, VALID_FILE_A)), C)
+
+    # No entry in ToC file
+    self.assertEqual(provider.retrieve((REVISION_1, INVALID_FILE_2)), C)
+
+    # Hash in ToC does not exist
+    self.assertEqual(provider.retrieve((REVISION_1, INVALID_FILE_1)), C)
 
 
 if __name__ == "__main__":

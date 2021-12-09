@@ -153,20 +153,23 @@ class ChromeSignedProvider(ZipFileProvider):
     return CHROME_SIGNED_ARTIFACT_PATH % version
 
 
-class LegacyM99Provider(ZipFileProvider, ABC):
-  """Retrieve devtools-frontend.zip artifacts for legacy revisions.
-
-  Artifacts have been uploaded to the local bucket till M99.
-  """
-
-  LEGACY_M99_REVS_PATH = "revs/@%s"
-  LEGACY_M99_ZIPS_PATH = "zips/%s.zip"
+class LegacyBucketMixin:
 
   def get_storage_client(self):
     return storage.Client.create_anonymous_client()
 
   def get_bucketname(self):
     return LEGACY_BUCKET
+
+
+class LegacyM99ZipProvider(LegacyBucketMixin, ZipFileProvider, ABC):
+  """Retrieve devtools-frontend.zip artifacts from the legacy bucket.
+
+  Artifacts have been uploaded to the local bucket till M99.
+  """
+
+  LEGACY_M99_REVS_PATH = "revs/@%s"
+  LEGACY_M99_ZIPS_PATH = "zips/%s.zip"
 
   def get_zip_base_dir(self):
     return ''
@@ -186,14 +189,14 @@ class LegacyM99Provider(ZipFileProvider, ABC):
     return self.LEGACY_M99_ZIPS_PATH % zip_file_name
 
 
-class LegacyM99LongRevisionProvider(LegacyM99Provider):
+class LegacyM99LongRevisionProvider(LegacyM99ZipProvider):
   """Retrieve devtools-frontend.zip artifacts for 40-digit revisions."""
 
   def applies_to_version(self, major_version):
     return major_version <= 99
 
 
-class LegacyM99ShortRevisionProvider(LegacyM99Provider):
+class LegacyM99ShortRevisionProvider(LegacyM99ZipProvider):
   """Retrieve devtools-frontend.zip artifacts for 6-digit revisions.
 
   Initial chrome revisions have been identified by using the first 6
@@ -224,16 +227,10 @@ class LegacyM99ShortRevisionProvider(LegacyM99Provider):
     return self.extract_from_zip_blob(blobname, name)
 
 
-class StaticVersionProvider(LegacyM99Provider):
+class LegacyM99StaticVersionProvider(LegacyM99ZipProvider):
   """Retrieve devtools-frontend.zip artifacts for legacy versions."""
 
   LEGACY_M99_VERS_PATH = "vers/%s"
-
-  def get_storage_client(self):
-    return storage.Client.create_anonymous_client()
-
-  def get_bucketname(self):
-    return LEGACY_BUCKET
 
   def get_meta_filename(self, revision, version):  # pylint: disable=W0613
     return self.LEGACY_M99_VERS_PATH % version
@@ -258,6 +255,71 @@ class StaticVersionProvider(LegacyM99Provider):
     return self.extract_from_zip_blob(blobname, name)
 
 
+class LegacyM99FilesProvider(LegacyBucketMixin, BaseFileProvider):
+  """Retrieve an already extracted file stored.
+
+  This provider returns the same files as the legacy
+  /serve_file/<revision>/<filename> endpoint.
+
+  Some of the revisions served via this endpoint are not part of the Chromium
+  repository. We skip a check for a pre-M100 version.
+
+  The legacy bucket has the following structure. For a request (e.g. GET
+  /serve_file/@e2206c2e9067be8fc1dea2050e67246228949ff/demo.js), the provider
+
+  1) searches for the file hash of demo.js in gs://legacy-bucket/meta/@e2206c…
+  ```
+  …
+	911feebcaa974b936128173b5ec89115d354223f:logo.ico
+	220bcaa974b936128173b5ec89115d354223f8ab:demo.js   ◄
+	f8ab220bcaa974b936128173b5ec89115d354223:bg.jpg
+  …
+	```
+
+	2) Serves the file in gs://legacy-bucket/hash/220bca…  
+  """
+
+  LEGACY_M99_META_PATH = "meta/@%s"
+  LEGACY_M99_HASH_PATH = "hash/%s"
+
+  def retrieve(self, params):
+    revision, name = params
+
+    # Load ToC including hashes for this revision
+    meta_filename = self.LEGACY_M99_META_PATH % revision
+    meta_blob = self.bucket.get_blob(meta_filename)
+    if not meta_blob:
+      logging.info("Skip provider; meta file %s does not exist", meta_filename)
+      return CONTINUE_SEARCH
+
+    # Find requested file hash and name in ToC
+    hash_entries = (
+        meta_blob.download_as_bytes().decode("utf-8").strip("\n").split('\n'))
+    file_hash = None
+
+    for hash_entry in hash_entries:
+      current_file_hash, current_filename = hash_entry.split(":", maxsplit=1)
+      if current_filename == name:
+        file_hash = current_file_hash
+        break
+
+    if file_hash is None:
+      logging.info("Skip provider; file %s does not exist in %s", name,
+                   meta_filename)
+      return CONTINUE_SEARCH
+
+    # Download file from hash folder
+    hash_filename = self.LEGACY_M99_HASH_PATH % file_hash
+    hash_blob = self.bucket.get_blob(hash_filename)
+    if not hash_blob:
+      logging.warning(
+          "Skip provider; hash file %s does not exist for revision %s",
+          hash_filename, revision)
+      return CONTINUE_SEARCH
+
+    return cast(bytes, hash_blob.download_as_bytes())
+
+
 # The order is important since the next provider will only be requested if the
 # current provider cannot find a matching file. Providers at the top are less
 # complete but have a lower latency. We use a lazy init approach to avoid call-
@@ -275,6 +337,7 @@ def get_revision_pipeline() -> Pipeline[Tuple[str, str], bytes]:
         ChromeSignedProvider(),
         LegacyM99LongRevisionProvider(),
         LegacyM99ShortRevisionProvider(),
+        LegacyM99FilesProvider(),
     ])
   return _REVISION_PIPELINE
 
@@ -283,7 +346,7 @@ def get_version_pipeline() -> Pipeline[Tuple[str, str], bytes]:
   global _VERSION_PIPELINE
   if _VERSION_PIPELINE is None:
     _VERSION_PIPELINE = Pipeline[Tuple[str, str], bytes]([
-        StaticVersionProvider(),
+        LegacyM99StaticVersionProvider(),
     ])
   return _VERSION_PIPELINE
 

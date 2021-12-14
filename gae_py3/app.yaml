@@ -1,5 +1,4 @@
 runtime: python38
 
 env_variables:
-  IS_CLOUD: "1"
-  LOCAL_BUCKET: "chrome-devtools-frontend-extracted-dev"
+  LOCAL_BUCKET: "chrome-devtools-frontend-local-bucket-stg"

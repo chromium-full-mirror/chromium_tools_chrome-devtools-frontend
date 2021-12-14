@@ -8,7 +8,7 @@ import logging
 import re
 import zipfile
 from abc import ABC, abstractmethod
-from typing import List, Optional, Tuple, cast
+from typing import Optional, Set, Tuple, cast
 
 from google.cloud import storage
 
@@ -71,6 +71,11 @@ class LocalBucketProvider(BaseFileProvider):
 
 
 class ZipFileProvider(BaseFileProvider, ABC):
+  ZIP_TOC_PATH = "tocs/%s/%s"
+
+  def __init__(self):
+    super().__init__()
+    self.local_bucket = storage.Client().bucket(LOCAL_BUCKET)
 
   @abstractmethod
   def get_blobname(self, revision, version):
@@ -83,7 +88,55 @@ class ZipFileProvider(BaseFileProvider, ABC):
   def applies_to_version(self, major_version):  # pylint: disable=W0613
     return True
 
+  def get_zip_toc_path(self, blobname):
+    bucketname = self.get_bucketname()
+    return self.ZIP_TOC_PATH % (bucketname, blobname)
+
+  def is_file_in_zip(self, blobname, filename) -> Tuple[bool, bool]:
+    """Validate that a file is listed in the zip's table of content.
+
+    Args:
+      blobname (str): Name of the zip archive
+      filename (str): Expected file within the zip
+
+    Returns:
+      Tuple[bool, bool]: (table of content exists, file exists in toc)
+    """
+    toc_path = self.get_zip_toc_path(blobname)
+    toc_blob = self.local_bucket.get_blob(toc_path)
+    if not toc_blob:
+      logging.info("Requested zip toc for %s, but toc does not exist.",
+                   toc_path)
+      return False, False
+
+    toc_file = toc_blob.download_as_bytes().decode("utf-8").strip('\n')
+
+    return True, any(filename == zf for zf in toc_file.split("\n"))
+
+  def save_zip_toc(self, blobname, zip_file) -> Set[str]:
+    files = filter(lambda zi: not zi.is_dir(), zip_file.infolist())
+    toc = ""
+    paths = set()
+    for f in files:
+      toc += f"{f.orig_filename}\n"
+      paths.add(f.orig_filename)
+
+    path = self.get_zip_toc_path(blobname)
+    blob = self.local_bucket.blob(path)
+    blob.upload_from_string(toc)
+
+    return paths
+
   def extract_from_zip_blob(self, blobname, filename):
+    path = f"{self.get_zip_base_dir()}{filename}"
+
+    # Validate that file is in zip's table of content
+    toc_exists, file_in_toc = self.is_file_in_zip(blobname, filename)
+    if toc_exists and not file_in_toc:
+      logging.info("Requested file %s not found in toc of archive %s.", path,
+                   blobname)
+      return DOES_NOT_EXIST
+
     # Retrieve zip archive
     blob = self.bucket.get_blob(blobname)
     if not blob:
@@ -95,17 +148,15 @@ class ZipFileProvider(BaseFileProvider, ABC):
     content = blob.download_as_bytes()
     with io.BytesIO(content) as zip_bytes, \
         zipfile.ZipFile(zip_bytes) as zip_file:
-      path = f"{self.get_zip_base_dir()}{filename}"
 
-      # We do not sanitize the path, since the zipfile library validates the
-      # existence of the path by looking up the exact string in the archive's
-      # table of contents.
-      try:
-        return zip_file.read(path)
-      except KeyError:  # If the requested file does not exist
-        logging.info("File %s not found in gs://%s/%s", filename,
-                     self.get_bucketname(), blobname)
-        return DOES_NOT_EXIST
+      if not toc_exists:
+        paths = self.save_zip_toc(blobname, zip_file)
+        if path not in paths:
+          logging.info("File %s not found in gs://%s/%s", filename,
+                       self.get_bucketname(), blobname)
+          return DOES_NOT_EXIST
+
+      return zip_file.read(path)
 
   def retrieve(self, params):
     revision, name = params
@@ -270,13 +321,13 @@ class LegacyM99FilesProvider(LegacyBucketMixin, BaseFileProvider):
   1) searches for the file hash of demo.js in gs://legacy-bucket/meta/@e2206c…
   ```
   …
-	911feebcaa974b936128173b5ec89115d354223f:logo.ico
-	220bcaa974b936128173b5ec89115d354223f8ab:demo.js   ◄
-	f8ab220bcaa974b936128173b5ec89115d354223:bg.jpg
+        911feebcaa974b936128173b5ec89115d354223f:logo.ico
+        220bcaa974b936128173b5ec89115d354223f8ab:demo.js   ◄
+        f8ab220bcaa974b936128173b5ec89115d354223:bg.jpg
   …
-	```
+        ```
 
-	2) Serves the file in gs://legacy-bucket/hash/220bca…  
+        2) Serves the file in gs://legacy-bucket/hash/220bca…
   """
 
   LEGACY_M99_META_PATH = "meta/@%s"

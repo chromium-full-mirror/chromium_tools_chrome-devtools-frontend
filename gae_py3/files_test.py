@@ -123,11 +123,36 @@ class ZipFileProviderTest(TestCase):
     with zipfile.ZipFile(buffer, "a") as zip_file:
       filename = f"{MockZipFileProvider.TEST_ZIP_PATH}{VALID_FILE_A}"
       zip_file.writestr(filename, SAMPLE_CONTENT)
+
     provider.bucket = MockedBucket({
         VERSION_1: MockedBlob.from_content(buffer.getvalue()),
     })
 
+    provider.local_bucket = MockedBucket()
+
     return provider
+
+  @mock.patch("files.storage")
+  def test_is_file_in_zip(self, *mocks):  # pylint: disable=W0613
+    provider = self.get_provider()
+
+    # Add mock zip table of content for local bucket
+    zip_toc_path = provider.get_zip_toc_path(VERSION_1)
+    filename = f"{MockZipFileProvider.TEST_ZIP_PATH}{VALID_FILE_A}"
+    provider.local_bucket = MockedBucket({
+        zip_toc_path: MockedBlob.from_content(f"{filename}\n".encode("utf-8")),
+    })
+
+    filename_valid = f"{MockZipFileProvider.TEST_ZIP_PATH}{VALID_FILE_A}"
+    filename_invalid = f"{MockZipFileProvider.TEST_ZIP_PATH}{VALID_FILE_B}"
+
+    self.assertEqual(
+        provider.is_file_in_zip(VERSION_1, filename_valid), (True, True))
+
+    self.assertEqual(
+        provider.is_file_in_zip(VERSION_1, filename_invalid), (True, False))
+
+    self.assertFalse(provider.is_file_in_zip(VERSION_2, filename_valid)[0])
 
   @mock.patch("files.storage")
   def test_extract_from_zip_blob(self, *mocks):  # pylint: disable=W0613
@@ -144,6 +169,23 @@ class ZipFileProviderTest(TestCase):
     # File does not exist in archive
     self.assertEqual(
         provider.extract_from_zip_blob(VERSION_1, INVALID_FILE_1), D)
+
+  @mock.patch("files.storage")
+  def test_extract_from_zip_blob_toc_creation(self, *mocks):  # pylint: disable=W0613
+    provider = self.get_provider()
+
+    # Archive table of content does not exist
+    zip_toc_path = provider.get_zip_toc_path(VERSION_1)
+    blob = provider.local_bucket.blobs.get(zip_toc_path)
+    self.assertIsNone(blob)
+
+    provider.extract_from_zip_blob(VERSION_1, VALID_FILE_A)
+
+    # Archive table of contents is created
+    blob = provider.local_bucket.blobs.get(zip_toc_path)
+    filename = f"{MockZipFileProvider.TEST_ZIP_PATH}{VALID_FILE_A}"
+    expected = (filename + "\n").encode("utf-8")
+    self.assertEqual(blob.download_as_bytes(), expected)
 
   @mock.patch("files.storage")
   @mock.patch(

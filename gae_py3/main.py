@@ -4,10 +4,10 @@
 # found in the LICENSE file.
 """A webserver for devtools frontend assets."""
 
-import gzip
-import mimetypes
-
 import flask
+import gzip
+import markdown
+import mimetypes
 
 import startup_checks
 from config import MAX_CACHE_AGE
@@ -49,7 +49,10 @@ app = StartupCheckFlask(__name__)
 
 @app.route("/")
 def index():
-  return ""
+  with open("templates/markdown.html") as pre_content_file, \
+      open("README.md") as readme_file:
+
+    return pre_content_file.read() + markdown.markdown(readme_file.read())
 
 
 @app.route("/serve_rev/@<string:revision>/<path:filename>")

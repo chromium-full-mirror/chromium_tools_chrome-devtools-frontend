@@ -1,11 +1,16 @@
 # DevTools Frontend
+
+## References
+* [Design Document (internal)](http://go/devtools-hosting-app)
+* [Code](https://chromium.googlesource.com/chromium/tools/chrome-devtools-frontend/+/refs/heads/main/gae_py3/)
+
+## Overview
 DevTools Frontend serves static assets at chrome-devtools-frontend.appspot.com for three primary reasons:
 
 1. *Remote debugging.* A user [remote-debugging](https://developer.chrome.com/docs/devtools/remote-debugging/) Chrome on Android needs to use a version of DevTools that is compatible with the Chrome version they are debugging. (Canary DevTools isn’t necessarily compatible with Stable Chrome, and vice versa). In this situation, all the files for the DevTools UI are loaded from GAE.
 2. *DevTools remote modules.* Some components of DevTools are considered too large to ship by default (and increase Chrome’s binary size). These “remote modules” (such as device images, the 3rd party lookup database) are fetched from this service on demand.
 3. *Localisation files.* Most localisation files are excluded from DevTools and only loaded on demand.
 
-## Overview
 For incoming http requests, the app (1) matches the requested revision to the first chrome version which includes the revision, (2) downloads the archive from Google's internal `chrome-signed` bucket to this app, (3) extracts the requested file, and (4) returns it to the user. The file – requested once – will be stored on a local bucket to improve performance of subsequent requests.
 
 Files until Chrome version M99 are served from the local bucket directly without archive retrieval and extraction.

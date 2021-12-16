@@ -180,3 +180,9 @@ wheel: <
   name: "infra/python/wheels/toml-py3"
   version: "version:0.10.1"
 >
+
+# Markdown
+wheel: <
+  name: "infra/python/wheels/markdown-py3"
+  version: "version:3.3.4"
+>

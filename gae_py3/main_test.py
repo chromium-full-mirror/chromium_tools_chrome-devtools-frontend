@@ -88,7 +88,6 @@ class DevtoolsFrontendServerTest(TestCase):
     with main.app.test_client() as c:
       response = c.get("/")
       self.assertEqual(response.status_code, 200)
-      self.assertEqual(response.data, b"")
 
 
 if __name__ == "__main__":

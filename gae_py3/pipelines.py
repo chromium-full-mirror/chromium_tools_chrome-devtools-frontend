@@ -3,6 +3,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+import logging
 from abc import ABC
 from typing import Generic, List, Optional, TypeVar, Union
 
@@ -93,17 +94,26 @@ class Pipeline(Generic[ParameterType, ContentType]):
       response = active_provider.retrieve(params)
       if response is not CONTINUE_SEARCH:
         break
+    else:
+      active_provider = None
+
+    active_provider_label = 'NoProvider'
+    if active_provider:
+      active_provider_label = active_provider.__class__.__name__
 
     # Set the resulting content
     # NOTE: We use `isinstance ContinueSearch` instead of `is CONTINUE_SEARCH`
     # to hint the type checker that `response` will be of type C.
     if isinstance(response, ContinueSearch):
-      active_provider = None
       content = None
+      logging.info("No pipe found content")
     elif isinstance(response, DoesNotExist):
       content = None
+      logging.info("%s returned DoesNotExist", active_provider_label)
     else:
       content = response
+      logging.info("%s returned content (%s)", active_provider_label,
+                   len(content))
 
     # Call `process_response` in reverse order
     for provider in self.providers[idx::-1]:  # pylint: disable=W0631

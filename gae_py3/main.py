@@ -4,10 +4,11 @@
 # found in the LICENSE file.
 """A webserver for devtools frontend assets."""
 
-import flask
 import gzip
-import markdown
 import mimetypes
+
+import flask
+import markdown
 
 import startup_checks
 from config import MAX_CACHE_AGE
@@ -52,7 +53,9 @@ def index():
   with open("templates/markdown.html") as pre_content_file, \
       open("README.md") as readme_file:
 
-    return pre_content_file.read() + markdown.markdown(readme_file.read())
+    style_html = pre_content_file.read()
+    content_html = markdown.markdown(readme_file.read())
+    return style_html + content_html
 
 
 @app.route("/serve_rev/@<string:revision>/<path:filename>")

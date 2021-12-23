@@ -18,8 +18,7 @@ from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
 from versions import (get_version_from_revision, is_valid_revision,
                       is_valid_version)
 
-ZIP_BASE_DIR = (
-    "devtools-frontend/gen/third_party/devtools-frontend/src/front_end/")
+LAST_LEGACY_MAJOR = 99
 
 
 class BaseFileProvider(BaseProvider[Tuple[str, str], bytes], ABC):
@@ -111,7 +110,7 @@ class ZipFileProvider(BaseFileProvider, ABC):
 
     toc_file = toc_blob.download_as_bytes().decode("utf-8").strip('\n')
 
-    return True, any(filename == zf for zf in toc_file.split("\n"))
+    return True, filename in toc_file.split("\n")
 
   def save_zip_toc(self, blobname, zip_file) -> Set[str]:
     files = filter(lambda zi: not zi.is_dir(), zip_file.infolist())
@@ -131,7 +130,7 @@ class ZipFileProvider(BaseFileProvider, ABC):
     path = f"{self.get_zip_base_dir()}{filename}"
 
     # Validate that file is in zip's table of content
-    toc_exists, file_in_toc = self.is_file_in_zip(blobname, filename)
+    toc_exists, file_in_toc = self.is_file_in_zip(blobname, path)
     if toc_exists and not file_in_toc:
       logging.info("Requested file %s not found in toc of archive %s.", path,
                    blobname)
@@ -195,7 +194,7 @@ class ChromeSignedProvider(ZipFileProvider):
     return CHROME_SIGNED_ZIP_BASE_DIR
 
   def applies_to_version(self, major_version):
-    return major_version >= 100
+    return major_version > LAST_LEGACY_MAJOR
 
   def get_blobname(self, revision, version):  # pylint: disable=W0613
     if version is None:
@@ -244,7 +243,7 @@ class LegacyM99LongRevisionProvider(LegacyM99ZipProvider):
   """Retrieve devtools-frontend.zip artifacts for 40-digit revisions."""
 
   def applies_to_version(self, major_version):
-    return major_version <= 99
+    return major_version <= LAST_LEGACY_MAJOR
 
 
 class LegacyM99ShortRevisionProvider(LegacyM99ZipProvider):

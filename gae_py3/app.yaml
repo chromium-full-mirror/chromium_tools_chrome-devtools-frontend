@@ -1,4 +1,6 @@
 runtime: python38
 
+instance_class: F2
+
 env_variables:
-  LOCAL_BUCKET: "chrome-devtools-frontend-local-bucket-stg"
+  LOCAL_BUCKET: "chrome-devtools-frontend-local-bucket"

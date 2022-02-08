@@ -13,6 +13,8 @@ import markdown
 import startup_checks
 from config import MAX_CACHE_AGE
 from files import get_file_from_revision, get_file_from_version
+from logger import usage_logger
+from versions import get_version_from_revision
 
 
 # Custom flask server to execute startup checks before serving files
@@ -73,6 +75,18 @@ def serve_rev(revision: str, filename: str) -> flask.Response:
     404: Non-existing files within the zip-archive.
     500: Unhandled code exceptions.
   """
+  # Log revision and version mapping
+  usage_logger.log_struct(
+    {
+        "type": "version",
+        "body": {
+          "revision": revision,
+          "version": get_version_from_revision(revision),
+          "source": "serve_rev"
+        }
+    }
+  )
+
   # Retrieve file for revision
   content = get_file_from_revision(revision, filename)
   if content is None:
@@ -98,6 +112,18 @@ def serve_static(version: str, filename: str) -> flask.Response:
     404: Non-existing files within the zip-archive.
     500: Unhandled code exceptions.
   """
+  # Log revision and version mapping
+  usage_logger.log_struct(
+    {
+        "type": "version",
+        "body": {
+          "revision": None,
+          "version": version,
+          "source": "serve_static"
+        }
+    }
+  )
+
   # Retrieve file for revision
   content = get_file_from_version(version, filename)
   if content is None:

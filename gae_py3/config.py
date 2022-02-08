@@ -18,3 +18,4 @@ CHROME_SIGNED_ZIP_BASE_DIR = (
 LEGACY_BUCKET = "chrome-devtools-frontend"
 
 LOCAL_BUCKET = os.getenv("LOCAL_BUCKET")
+IS_GAE = os.getenv("GAE_ENV") == "standard"

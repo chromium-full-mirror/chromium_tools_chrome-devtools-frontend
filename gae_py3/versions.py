@@ -61,7 +61,10 @@ class LocalMemoryProvider(BaseVersionProvider):
     self.version_by_revision: Dict[str, str] = dict()
 
   def retrieve(self, revision):
-    return self.version_by_revision.get(revision, CONTINUE_SEARCH)
+    return (
+        self.version_by_revision.get(revision, CONTINUE_SEARCH) or
+        DOES_NOT_EXIST
+    )
 
   def process_response(self, provider, revision, version):
     # Do not cache responses from the provider itself

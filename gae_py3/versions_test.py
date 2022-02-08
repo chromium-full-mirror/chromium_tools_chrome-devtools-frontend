@@ -83,7 +83,9 @@ class LocalMemoryProviderTest(TestCase):
     }
 
     self.assertEqual(provider.retrieve(VALID_40D_REVISION_NO_A), "94.0.4606.71")
-    self.assertIsNone(provider.retrieve(INVALID_REVISION_NO_1))
+
+    D = versions.DOES_NOT_EXIST
+    self.assertEqual(provider.retrieve(INVALID_REVISION_NO_1), D)
 
     C = versions.CONTINUE_SEARCH
     self.assertEqual(provider.retrieve(INVALID_REVISION_NO_2), C)
@@ -96,7 +98,9 @@ class LocalMemoryProviderTest(TestCase):
     provider.process_response(None, VALID_40D_REVISION_NO_B, None)
 
     self.assertEqual(provider.retrieve(VALID_40D_REVISION_NO_A), "1.1.1.1")
-    self.assertIsNone(provider.retrieve(VALID_40D_REVISION_NO_B))
+
+    D = versions.DOES_NOT_EXIST
+    self.assertEqual(provider.retrieve(VALID_40D_REVISION_NO_B), D)
 
     # Version is NOT CACHED if returned by the SAME provider
     provider = versions.LocalMemoryProvider()

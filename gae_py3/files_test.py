@@ -11,6 +11,7 @@ from unittest import TestCase, mock
 import pytest
 
 import files
+from config import CHROME_SIGNED_ARTIFACT_PATH
 from mocks.google_cloud_storage import MockedBlob, MockedBucket
 
 C = files.CONTINUE_SEARCH
@@ -49,7 +50,7 @@ def get_version_from_revision(revision):
   return None
 
 
-def extract_from_zip_blob(blobname, filename):  # pylint: disable=W0613
+def extract_from_zip_blob(blobnames, filename):  # pylint: disable=W0613
   return SAMPLE_CONTENT
 
 
@@ -92,18 +93,18 @@ class MockZipFileProvider(files.ZipFileProvider):
   TEST_ZIP_PATH = 'test-path/'
 
   def __init__(self):
-    self.get_blobname_calls = 0
+    self.get_blobnames_calls = 0
     self.applies_to_version_calls = 0
     super().__init__()
 
   def get_bucketname(self):
     return 'mock-bucketname'
 
-  def get_blobname(self, revision, version):  # pylint: disable=W0613
-    self.get_blobname_calls += 1
+  def get_blobnames(self, revision, version):  # pylint: disable=W0613
+    self.get_blobnames_calls += 1
     if version == VERSION_1:
-      return version
-    return None
+      return [version]
+    return []
 
   def get_zip_base_dir(self):
     return self.TEST_ZIP_PATH
@@ -119,13 +120,19 @@ class ZipFileProviderTest(TestCase):
     provider = MockZipFileProvider()
 
     # Add mock bucket with temporary zip file
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "a") as zip_file:
+    buffer_1 = io.BytesIO()
+    with zipfile.ZipFile(buffer_1, "a") as zip_file:
       filename = f"{MockZipFileProvider.TEST_ZIP_PATH}{VALID_FILE_A}"
       zip_file.writestr(filename, SAMPLE_CONTENT)
 
+    buffer_2 = io.BytesIO()
+    with zipfile.ZipFile(buffer_2, "a") as zip_file:
+      filename = f"{MockZipFileProvider.TEST_ZIP_PATH}{VALID_FILE_B}"
+      zip_file.writestr(filename, SAMPLE_CONTENT)
+
     provider.bucket = MockedBucket({
-        VERSION_1: MockedBlob.from_content(buffer.getvalue()),
+        VERSION_1: MockedBlob.from_content(buffer_1.getvalue()),
+        VERSION_2: MockedBlob.from_content(buffer_2.getvalue()),
     })
 
     provider.local_bucket = MockedBucket()
@@ -159,16 +166,27 @@ class ZipFileProviderTest(TestCase):
     provider = self.get_provider()
 
     # Happy path
-    self.assertEqual(
-        provider.extract_from_zip_blob(VERSION_1, VALID_FILE_A), SAMPLE_CONTENT)
+    self.assertEqual(provider.extract_from_zip_blob(
+        [VERSION_1], VALID_FILE_A), SAMPLE_CONTENT)
 
     # Archive does not exist in bucket
-    self.assertEqual(
-        provider.extract_from_zip_blob(VERSION_100, VALID_FILE_A), C)
+    self.assertEqual(provider.extract_from_zip_blob(
+        [VERSION_100], VALID_FILE_A), C)
+
+    # Second archive exists in bucket
+    self.assertEqual(provider.extract_from_zip_blob(
+        [VERSION_100, VERSION_1], VALID_FILE_A), SAMPLE_CONTENT)
 
     # File does not exist in archive
-    self.assertEqual(
-        provider.extract_from_zip_blob(VERSION_1, INVALID_FILE_1), D)
+    self.assertEqual(provider.extract_from_zip_blob(
+        [VERSION_1], INVALID_FILE_1), D)
+
+    # File exists in second archive only
+    self.assertEqual(provider.extract_from_zip_blob(
+        [VERSION_2, VERSION_1], VALID_FILE_A), D)
+
+    # No blob provided
+    self.assertEqual(provider.extract_from_zip_blob([], VALID_FILE_A), C)
 
   @mock.patch("files.storage")
   def test_extract_from_zip_blob_toc_creation(self, *mocks):  # pylint: disable=W0613
@@ -179,7 +197,7 @@ class ZipFileProviderTest(TestCase):
     blob = provider.local_bucket.blobs.get(zip_toc_path)
     self.assertIsNone(blob)
 
-    provider.extract_from_zip_blob(VERSION_1, VALID_FILE_A)
+    provider.extract_from_zip_blob([VERSION_1], VALID_FILE_A)
 
     # Archive table of contents is created
     blob = provider.local_bucket.blobs.get(zip_toc_path)
@@ -216,13 +234,29 @@ class ZipFileProviderTest(TestCase):
   def test_retrieve_invalid_blob(self, *mocks):  # pylint: disable=W0613
     provider = self.get_provider()
     self.assertEqual(provider.retrieve((REVISION_2, VALID_FILE_A)), C)
-    self.assertEqual(provider.get_blobname_calls, 1)
+    self.assertEqual(provider.get_blobnames_calls, 1)
+
+
+class ChromeSignedProviderTest(TestCase):
+
+  def test_get_blobnames(self):
+    Provider = files.ChromeSignedProvider
+    blobnames_0 = Provider.get_blobnames(None, None, "9.0.12.0")
+    self.assertEqual(len(blobnames_0), 1)
+    self.assertEqual(blobnames_0[0], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.0")
+
+    blobnames_3 = Provider.get_blobnames(None, None, "9.0.12.3")
+    self.assertEqual(len(blobnames_3), 4)
+    self.assertEqual(blobnames_3[0], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.3")
+    self.assertEqual(blobnames_3[1], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.2")
+    self.assertEqual(blobnames_3[2], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.1")
+    self.assertEqual(blobnames_3[3], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.0")
 
 
 class LegacyM99ZipProviderTest(TestCase):
 
   @mock.patch("files.storage")
-  def test_get_blobname(self, *mocks):  # pylint: disable=W0613
+  def test_get_blobnames(self, *mocks):  # pylint: disable=W0613
     # Generate provider
     provider = files.LegacyM99ZipProvider()
     provider.bucket = MockedBucket({
@@ -232,11 +266,11 @@ class LegacyM99ZipProviderTest(TestCase):
 
     # Happy path
     self.assertEqual(
-        provider.get_blobname(REVISION_1, VERSION_1),
+        provider.get_blobnames(REVISION_1, VERSION_1)[0],
         provider.LEGACY_M99_ZIPS_PATH % DEMO_ZIP_NAME)
 
     # No meta content exists
-    self.assertIsNone(provider.get_blobname(REVISION_100, VERSION_100))
+    self.assertEqual(len(provider.get_blobnames(REVISION_100, VERSION_100)), 0)
 
 
 class LegacyM99ShortRevisionProviderTest(TestCase):

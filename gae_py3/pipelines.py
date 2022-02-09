@@ -24,6 +24,10 @@ DOES_NOT_EXIST = DoesNotExist()
 
 
 class BaseProvider(ABC, Generic[ParameterType, ContentType]):
+  @property
+  def name(self):
+    return self.__class__.__name__
+
   # NOTE: Instead of ContinueSearch and DoesNotExist, Literal[CONTINUE_SEARCH]
   # should be used instead. However, python's typing library does not support
   # sentinel values yet.
@@ -99,7 +103,7 @@ class Pipeline(Generic[ParameterType, ContentType]):
 
     active_provider_label = 'NoProvider'
     if active_provider:
-      active_provider_label = active_provider.__class__.__name__
+      active_provider_label = active_provider.name
 
     # Set the resulting content
     # NOTE: We use `isinstance ContinueSearch` instead of `is CONTINUE_SEARCH`

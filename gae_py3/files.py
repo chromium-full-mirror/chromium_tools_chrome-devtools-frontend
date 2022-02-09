@@ -8,6 +8,7 @@ import logging
 import re
 import zipfile
 from abc import ABC, abstractmethod
+from distutils.version import LooseVersion
 from typing import Optional, Set, Tuple, cast
 
 from google.cloud import storage
@@ -77,7 +78,7 @@ class ZipFileProvider(BaseFileProvider, ABC):
     self.local_bucket = storage.Client().bucket(LOCAL_BUCKET)
 
   @abstractmethod
-  def get_blobname(self, revision, version):
+  def get_blobnames(self, revision, version):
     pass
 
   @abstractmethod
@@ -126,36 +127,51 @@ class ZipFileProvider(BaseFileProvider, ABC):
 
     return paths
 
-  def extract_from_zip_blob(self, blobname, filename):
+  def extract_from_zip_blob(self, blobnames, filename):
+    """Extract a file from a list of blobs.
+
+    Searches for the first existing blob in a list of blobs and extracts the 
+    file.
+
+    Args:
+      blobnames (str[]): List of potentially existing blobs.
+      filename (str): File to extract from the blob
+
+    Returns:
+      Union[bytes, DOES_NOT_EXIST, CONTINUE_SEARCH]
+    """
     path = f"{self.get_zip_base_dir()}{filename}"
 
-    # Validate that file is in zip's table of content
-    toc_exists, file_in_toc = self.is_file_in_zip(blobname, path)
-    if toc_exists and not file_in_toc:
-      logging.info("Requested file %s not found in toc of archive %s.", path,
-                   blobname)
-      return DOES_NOT_EXIST
+    for blobname in blobnames:
+      # Validate that file is in zip's table of content
+      toc_exists, file_in_toc = self.is_file_in_zip(blobname, path)
+      if toc_exists and not file_in_toc:
+        logging.info("Requested file %s not found in toc of archive %s.", path,
+                     blobname)
+        return DOES_NOT_EXIST
 
-    # Retrieve zip archive
-    blob = self.bucket.get_blob(blobname)
-    if not blob:
-      logging.warning("Requested file %s, but the archive %s does not exist",
-                      filename, blobname)
-      return CONTINUE_SEARCH
+      # Retrieve zip archive
+      blob = self.bucket.get_blob(blobname)
+      if not blob:
+        logging.warning("Requested file %s, but the archive %s does not exist",
+                        filename, blobname)
+        continue
 
-    # Extract requested file
-    content = blob.download_as_bytes()
-    with io.BytesIO(content) as zip_bytes, \
-        zipfile.ZipFile(zip_bytes) as zip_file:
+      # Extract requested file
+      content = blob.download_as_bytes()
+      with io.BytesIO(content) as zip_bytes, \
+          zipfile.ZipFile(zip_bytes) as zip_file:
 
-      if not toc_exists:
-        paths = self.save_zip_toc(blobname, zip_file)
-        if path not in paths:
-          logging.info("File %s not found in gs://%s/%s", filename,
-                       self.get_bucketname(), blobname)
-          return DOES_NOT_EXIST
+        if not toc_exists:
+          paths = self.save_zip_toc(blobname, zip_file)
+          if path not in paths:
+            logging.info("File %s not found in gs://%s/%s", filename,
+                         self.get_bucketname(), blobname)
+            return DOES_NOT_EXIST
 
-      return zip_file.read(path)
+        return zip_file.read(path)
+
+    return CONTINUE_SEARCH
 
   def retrieve(self, params):
     revision, name = params
@@ -170,13 +186,13 @@ class ZipFileProvider(BaseFileProvider, ABC):
       logging.info("Skip provider; major version %s not applicable", major)
       return CONTINUE_SEARCH
 
-    blobname = self.get_blobname(revision, version)
-    if blobname is None:
+    blobnames = self.get_blobnames(revision, version)
+    if len(blobnames) == 0:
       logging.info("Skip provider; no zip-archive found for revision %s",
                    revision)
       return CONTINUE_SEARCH
 
-    return self.extract_from_zip_blob(blobname, name)
+    return self.extract_from_zip_blob(blobnames, name)
 
 
 class ChromeSignedProvider(ZipFileProvider):
@@ -196,11 +212,22 @@ class ChromeSignedProvider(ZipFileProvider):
   def applies_to_version(self, major_version):
     return major_version > LAST_LEGACY_MAJOR
 
-  def get_blobname(self, revision, version):  # pylint: disable=W0613
+  def get_blobnames(self, revision, version):  # pylint: disable=W0613
     if version is None:
-      return None
+      return []
 
-    return CHROME_SIGNED_ARTIFACT_PATH % version
+    # Generate a list of patch versions down to 0, e.g. 100.0.5911.3 returns
+    # ["100.0.5911.3", "100.0.5911.2", "100.0.5911.1", "100.0.5911.0"]
+    v = LooseVersion(version)
+    patch_versions = [
+      ".".join(version.split(".")[:3] + [str(patch)])
+      for patch in reversed(range(0, v.version[3] + 1))
+    ]
+
+    return [
+      CHROME_SIGNED_ARTIFACT_PATH % patch_version
+      for patch_version in patch_versions
+    ]
 
 
 class LegacyBucketMixin:
@@ -227,16 +254,16 @@ class LegacyM99ZipProvider(LegacyBucketMixin, ZipFileProvider, ABC):
   def get_meta_filename(self, revision, version):  # pylint: disable=W0613
     return self.LEGACY_M99_REVS_PATH % revision
 
-  def get_blobname(self, revision, version):
+  def get_blobnames(self, revision, version):
     meta_filename = self.get_meta_filename(revision, version)
     meta_blob = self.bucket.get_blob(meta_filename)
     if not meta_blob:
       logging.warning("Requested file %s does not exist", meta_filename)
-      return None
+      return []
 
     zip_file_name = meta_blob.download_as_bytes().decode("utf-8").strip(' \t\n')
 
-    return self.LEGACY_M99_ZIPS_PATH % zip_file_name
+    return [self.LEGACY_M99_ZIPS_PATH % zip_file_name]
 
 
 class LegacyM99LongRevisionProvider(LegacyM99ZipProvider):
@@ -265,16 +292,16 @@ class LegacyM99ShortRevisionProvider(LegacyM99ZipProvider):
     revision, name = params
 
     if not is_valid_revision(revision, 6):
-      logging.info("Skip provider; revision %s not applicable", revision)
+      logging.info("Skip %s; revision %s not applicable", self.name, revision)
       return CONTINUE_SEARCH
 
-    blobname = self.get_blobname(revision, None)
-    if not blobname:
-      logging.info("Skip provider; no zip-archive found for revision %s",
+    blobnames = self.get_blobnames(revision, None)
+    if len(blobnames) == 0:
+      logging.info("Skip %s; no zip-archive found for revision %s", self.name,
                    revision)
       return CONTINUE_SEARCH
 
-    return self.extract_from_zip_blob(blobname, name)
+    return self.extract_from_zip_blob(blobnames, name)
 
 
 class LegacyM99StaticVersionProvider(LegacyM99ZipProvider):
@@ -289,20 +316,21 @@ class LegacyM99StaticVersionProvider(LegacyM99ZipProvider):
     version, name = params
 
     if not is_valid_version(version):
-      logging.warning("Skip provider; invalid version %s provided", version)
+      logging.warning("Skip %s; invalid version %s provided", self.name,
+                      version)
       return CONTINUE_SEARCH
 
     # Artifacts are not available for patch versions, so we replace the patch
     # number with 0
     version = re.sub(r"\.\d+$", ".0", version)
 
-    blobname = self.get_blobname(None, version)
-    if not blobname:
-      logging.info("Skip provider; no zip-archive found for version %s",
+    blobnames = self.get_blobnames(None, version)
+    if len(blobnames) == 0:
+      logging.info("Skip %s; no zip-archive found for version %s", self.name,
                    version)
       return CONTINUE_SEARCH
 
-    return self.extract_from_zip_blob(blobname, name)
+    return self.extract_from_zip_blob(blobnames, name)
 
 
 class LegacyM99FilesProvider(LegacyBucketMixin, BaseFileProvider):

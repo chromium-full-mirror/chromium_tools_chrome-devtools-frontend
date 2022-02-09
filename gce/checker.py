@@ -26,7 +26,7 @@ CYCLES_PER_24_HOURS = (86400 / CYCLE_DELAY)
 CHECKER_USERDIR = path.join(path.dirname(path.abspath(__file__)), '..', '..') # /home/checker
 CHROMIUM_CHECKOUT_PATH = path.join(CHECKER_USERDIR, 'src')
 LOG_PATH = path.join(CHECKER_USERDIR, 'logs', 'checker.log')
-MAILCONFIG_PATH = path.join(CHECKER_USERDIR, 'secret_mail_config')
+#MAILCONFIG_PATH = path.join(CHECKER_USERDIR, 'secret_mail_config')
 
 consecutive_success = 0
 consecutive_error = 0
@@ -37,8 +37,8 @@ def main():
   while True:
     logfile.doRollover()
     logging.info('Starting iteration cycle')
-    call(['git', 'fetch', 'origin', 'master'])
-    commit_hash = call(['git', 'log', 'origin/master', '-n1', '--before={}'.format(CHECKER_DELAY), '--pretty=format:%H'])
+    call(['git', 'fetch', 'origin', 'main'])
+    commit_hash = call(['git', 'log', 'origin/main', '-n1', '--before={}'.format(CHECKER_DELAY), '--pretty=format:%H'])
     check_commit(commit_hash.strip())
     logging.info('Finished iteration cycle')
     time.sleep(CYCLE_DELAY)
@@ -87,10 +87,10 @@ def check_commit(commit_hash):
       consecutive_error = 0
 
 def send_email(subject, body):
-  with open(MAILCONFIG_PATH, 'r') as mailconfig_file:
-    mail_config = uploader_mail.ParseMailConfig(mailconfig_file)
-    uploader_mail.SendMail(mail_config, subject, body)
-    logging.info('Sent email with subject: {} and body: {}'.format(subject, body))
+#  with open(MAILCONFIG_PATH, 'r') as mailconfig_file:
+#    mail_config = uploader_mail.ParseMailConfig(mailconfig_file)
+#    uploader_mail.SendMail(mail_config, subject, body)
+    logging.info('DID NOT Sent email with subject: {} and body: {}'.format(subject, body))
 
 def call(args, log_output=True, cwd=CHROMIUM_CHECKOUT_PATH):
   process = subprocess.Popen(args, stdout=subprocess.PIPE,

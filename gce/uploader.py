@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 # Copyright (c) 2013 The Chromium Authors. All rights reserved.
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
@@ -53,7 +53,7 @@ def CallAndLog(args):
     line = process.stdout.readline()
     if not line:
       break
-    logging.debug(line.rstrip('\n'))
+    logging.debug(line.decode('utf8').rstrip('\n'))
   return process.wait()
 
 def CallAndGetOutput(args):
@@ -69,8 +69,8 @@ def main():
 
   ParseExitCodeList(os.path.join(UPLOADER_PATH, 'uploader_exit_codes.sh'))
 
-  with open(MAILCONFIG_PATH, 'r') as mailconfig_file:
-    mail_config = uploader_mail.ParseMailConfig(mailconfig_file)
+  with open(LOG_PATH, 'r') as log_file_that_i_have_no_planstoreferencehere:
+#    mail_config = uploader_mail.ParseMailConfig(mailconfig_file)
 
     logger = logging.getLogger()
     logger.setLevel(logging.DEBUG)
@@ -103,9 +103,9 @@ def main():
           logging.info('Cycle succeeded.')
         else:
           logging.info('No new changes.')
-        if last_status != 0:
-          uploader_mail.SendAllClearMail(mail_config)
-          logging.info('All clear mail sent.')
+        #if last_status != 0:
+          #uploader_mail.SendAllClearMail(mail_config)
+          #logging.info('All clear mail sent.')
         last_status = status_repeats = 0
         if r != 0:
           time.sleep(CYCLE_DELAY)

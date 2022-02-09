@@ -33,18 +33,18 @@ unlock_git_repo Chromium || exit $EXIT_CHROMIUM_UPDATE
 git bisect reset || exit $EXIT_CHROMIUM_UPDATE
 git reset --hard || exit $EXIT_CHROMIUM_UPDATE
 git clean -df || exit $EXIT_CHROMIUM_UPDATE
-git checkout -f master || exit $EXIT_CHROMIUM_UPDATE
+git checkout -f main || exit $EXIT_CHROMIUM_UPDATE
 git pull -f origin || exit $EXIT_CHROMIUM_UPDATE
 
 mark_step 'Figuring out the list of branches'
 # Special branches.
-BRANCHES_LIST="master branch-heads/2454 branch-heads/2490"
+BRANCHES_LIST="main branch-heads/2454 branch-heads/2490"
 # Get a list of branches that were branched after the "first good commit"
-# (post-merge) on master, this is its Cr-Commit-Position:
+# (post-merge) on main, this is its Cr-Commit-Position:
 AFTER_MERGE_COMMIT_POSITION=350370
 ALL_BRANCHES=$(git branch -r --list 'branch-heads/*')
 for BRANCH in $ALL_BRANCHES; do
-    CR_BRANCHED_FROM=$(git log -1 --format=medium "$BRANCH" | grep "^\s*Cr-Branched-From:.*master@{\#[0-9]\+}" | tail -1)
+    CR_BRANCHED_FROM=$(git log -1 --format=medium "$BRANCH" | grep "^\s*Cr-Branched-From:.*@{\#[0-9]\+}" | tail -1)
     if [ -z "$CR_BRANCHED_FROM" ]; then
         continue
     fi
@@ -54,7 +54,7 @@ for BRANCH in $ALL_BRANCHES; do
     fi
 done;
 
-mark_step 'Getting Blink revisions blacklist'
+mark_step 'Getting Blink revisions blocklist'
 GS_PATH=gs://chrome-devtools-frontend
 BLINK_REVISIONS_BLACKLIST_FILE=$GS_PATH/blink_revisions_blacklist
 BLINK_REVISIONS_BLACKLIST=""
@@ -68,71 +68,6 @@ KNOWN_REVISIONS_DIR="$GS_PATH/revs"
 UPLOADED_REVS_FILE="$SCRIPT_DIR/uploaded_revs.txt"
 gsutil ls "$KNOWN_REVISIONS_DIR" > "$UPLOADED_REVS_FILE"
 
-mark_step 'Getting the list of commits to upload'
-# The commits where LASTCHANGE.blink got fixed. All branches after the Blink merge
-# should use the same as for master branch, but branches for M45 and M46 have
-# their own commits.
-declare -A FIRST_GOOD_COMMITS_AFTER_MERGE=(
-    # A Jan 14 2019 merge commit caused some problems, so we're using a recent commit instead of the original 2015 commit: f880f0071d47ec1aa9608245222ad0b6f350e48c
-    ["master"]=05e483c9aed639f11151c44ecc1d496c1fde36ee
-    ["branch-heads/2454"]=2d9701ab99b7de44897c731ff8f16dafb8fd7834
-    ["branch-heads/2490"]=9a2f5e019e324fab91c29681c18937c4435c309b
-)
-REVISION_LIST=""
-
-# To use a hardcoded list of revisions,
-# - uncomment the below `if` line and the matching 'fi'
-# - Read the 'priority' comment below and add the selected revisions there.
-#if [ 1 -eq 0 ]; then
-
-for BRANCH in $BRANCHES_LIST; do
-    echo "Branch $BRANCH"
-    # Use bisect to find the first not yet uploaded commit.
-    # First, make sure that master hasn't been uploaded and thus is "bad",
-    # otherwise bisect will be confused.
-    if grep -w "@$(git rev-parse $BRANCH)" "$UPLOADED_REVS_FILE"; then
-        echo "On $BRANCH no new commits since the last upload"
-    else
-        FIRST_GOOD=${FIRST_GOOD_COMMITS_AFTER_MERGE["$BRANCH"]}
-        if [ -z "$FIRST_GOOD" ]; then
-            FIRST_GOOD=${FIRST_GOOD_COMMITS_AFTER_MERGE["master"]}
-        fi
-        git bisect start --no-checkout $BRANCH $FIRST_GOOD || exit $EXIT_LAST_UPLOADED_BLINK_REV
-
-        # We can tell bisect to skip a bunch of revisions proactively.
-        # We use the blacklist with the exception of the ~20 old non-hash revs at the top
-        # And pass them all to bisect skip at once
-        REVS_TO_SKIP=${BLINK_REVISIONS_BLACKLIST#*188792}
-        git bisect skip $REVS_TO_SKIP
-
-        # Disable "-e" mode since we manually handle error code below
-        set +e
-        git bisect run python "$SCRIPT_DIR/uploader_bisect.py" "$KNOWN_REVISIONS_DIR/@"
-        bisectErrorCode=$?
-        set -e
-        # Error code 2 means "There are only 'skip'ped commits left to test."
-        # We can safely proceed starting with BISECT_HEAD in this case.
-        if [ ! $bisectErrorCode -eq 2 ] && [ ! $bisectErrorCode -eq 0 ] ; then
-          exit $EXIT_LAST_UPLOADED_BLINK_REV
-        fi
-
-        # BISECT_HEAD now points to the first "bad" commit. Its parent is the last "good" commit.
-        # Get the list of all "bad" commits, starting from the oldest commit.
-        REVISION_LIST="$REVISION_LIST $(git rev-list --reverse $BRANCH ^BISECT_HEAD~1)"
-        git bisect reset || exit $EXIT_LAST_UPLOADED_BLINK_REV
-    fi
-done
-#fi
-
-# Filter out all duplicates. https://iridakos.com/programming/2019/05/16/remove-duplicate-lines-preserving-order-linux
-REVISION_LIST=$(echo "$REVISION_LIST" | xargs -n 1 | awk '!x[$0]++' | xargs)
-
-mark_step 'Remove blacklist file (no longer needed)'
-rm "$SCRIPT_DIR/blink_revisions_blacklist"
-
-# Optional, add any priority revisions at the start.
-# REVISION_LIST=" $REVISION_LIST"
-
 function log_duration() {
     local start=$1
     local dur_name=$2
@@ -140,8 +75,6 @@ function log_duration() {
     local process_duration=$(echo "($end - $start) * 1000" | bc | sed 's/^\./0./')
     echo "Processed $dur_name duration: $process_duration"
 }
-
-mark_step 'Building DevTools frontend for revisions and uploading to Cloud Storage'
 
 # Keep track of revs uploaded in this iteration, for skipping
 declare -A uploaded_revs
@@ -164,19 +97,19 @@ process_revision() {
     if [[ -v uploaded_revs[$REVISION] ]]; then
       echo "Skip upload. Already uploaded $REVISION in this iteration."
       log_duration "$start_time" "revision"
-      continue;
+      return;
     fi
 
     if grep -w "@$REVISION" "$UPLOADED_REVS_FILE"; then
         echo "Skip upload. Revision $REVISION was uploaded previously."
         log_duration "$start_time" "revision"
-        continue
+        return
     fi
 
     if echo "$BLINK_REVISIONS_BLACKLIST" | grep -w $REVISION; then
         echo "Skip upload. Revision $REVISION is in the blacklist"
         log_duration "$start_time" "revision"
-        continue
+        return
     fi
 
     echo "Processing revision: $REVISION"
@@ -189,7 +122,10 @@ process_revision() {
     set +x
     log_duration "$start_checkout_time" "checkout"
 
-    GYP_CHROMIUM_NO_ACTION=1 gclient sync --delete_unversioned_trees --reset --with_branch_heads --force || exit $EXIT_BLINK_UPDATE
+    # vulkan-deps really effed up some things. this bad workaround seeems to be ok
+    GYP_CHROMIUM_NO_ACTION=1 gclient sync --delete_unversioned_trees --reset --with_branch_heads --force || \
+      ((rm -rf /uploader/src/chromium/src/third_party/vulkan-deps && GYP_CHROMIUM_NO_ACTION=1 gclient sync -D -R --with_branch_heads) || \
+      exit $EXIT_BLINK_UPDATE)
 
     echo "Running GN"
     if [ -d out/Default ]; then
@@ -211,34 +147,14 @@ process_revision() {
     ZIP_FILE_NAME=devtools_frontend.zip
     ZIP_FILE=$(pwd)/out/$ZIP_FILE_NAME
 
-    pushd out/Default/resources/inspector
-
-    echo "Creating manifest"
-    # Create an AppCache manifest and patch devtools.html and / or inspector.html to point to it
-    MANIFEST_FILE_NAME=$REVISION.manifest
-    FALLBACK_ENTRIES=
-    for DEVTOOLS_MAIN_HTML in devtools.html inspector.html; do
-        if [ ! -f "$DEVTOOLS_MAIN_HTML" ]; then
-            continue
-        fi
-        sed -i -e 's/^<html>/<html manifest="'$MANIFEST_FILE_NAME'">/' $DEVTOOLS_MAIN_HTML
-        FALLBACK_ENTRIES="$FALLBACK_ENTRIES $DEVTOOLS_MAIN_HTML"
-    done
-    if [ -z "$FALLBACK_ENTRIES" ]; then
-        exit $EXIT_MANIFEST_CREATION
+    # crbug/1174013 (march 2021)
+    if [ ! -d out/Default/resources/inspector ]; then
+      pushd out/Default/gen/third_party/devtools-frontend/src/front_end
+    else
+      pushd out/Default/resources/inspector
     fi
 
-    cat <<EOF > $MANIFEST_FILE_NAME
-CACHE MANIFEST
-NETWORK:
-*
-FALLBACK:
-EOF
-    for FALLBACK_ENTRY in $FALLBACK_ENTRIES; do
-        echo "$FALLBACK_ENTRY $FALLBACK_ENTRY" >> $MANIFEST_FILE_NAME
-    done
-    echo "CACHE:" >> $MANIFEST_FILE_NAME
-    find -type f -not -name $MANIFEST_FILE_NAME -print | sed -e 's#^\./##' >> $MANIFEST_FILE_NAME
+    # Appcache is dead.. no more of that!
 
     echo "Creating a zip file"
     zip -9 --recurse-paths --quiet --display-globaldots --dot-size 1m $ZIP_FILE * || exit $EXIT_ZIP_FRONTEND
@@ -246,7 +162,11 @@ EOF
     echo "Creating meta and hash files"
     # Copy each file to hash/<sha1>, write <sha1>:<path> to meta file.
     META_FILE_NAME="$META_DIR/@$REVISION"
-    for FILE_NAME in $(find -type f); do
+    # 2021 tweak...  old resources/inspector had ~900 files.. gen/ has >4000. im filtering a few things out but could filter out much more if i wanted.
+    # apparently can list all mandatory files with:
+    #     gn desc out/Default front_end runtime_deps
+    # see crbug.com/1174013#c46
+    for FILE_NAME in $(find -type f \! -name "*.ts" \! -name "*tsconfig*"); do
         FILE_SHA1=$(sha1sum $FILE_NAME | awk '{print $1}')
         cp $FILE_NAME "$HASH_DIR/$FILE_SHA1"
         echo "$FILE_SHA1:${FILE_NAME##./}" >> $META_FILE_NAME
@@ -264,37 +184,36 @@ EOF
     gsutil -m cp -n -R $LOCAL_STORAGE_DIR/* $GS_PATH || exit $EXIT_CS_UPLOAD
     # It's been uploaded, officially
     uploaded_revs[$REVISION]=1
-    log_duration "$start_time" "revision"
+    echo ""; log_duration "$start_time" "revision"
 }
 
 function process_rls_revisions() {
     echo "Checking for new release bot commits…"
 
     git fetch -f origin || exit $EXIT_CHROMIUM_UPDATE
-    RLS_BOT_REVS=$(git log origin/master --all --author "\(chromium-release-autoroll\)\|\(chrome-release-bot\)" --since 1.days --format=format:%H)
+    RLS_BOT_REVS=$(git log origin/main --all --author "\(chromium-release-autoroll\)\|\(chrome-release-bot\)\|\(chrome-official-brancher\)" --since 100.days --format=format:%H)
+    RLS_BOT_REVS_ARRAY=(${RLS_BOT_REVS})
+    RLS_BOT_REVS_COUNT="${#RLS_BOT_REVS_ARRAY[@]}"
+
     for RLS_REVISION in $RLS_BOT_REVS; do
-        echo "Processing a release bot revision: $RLS_REVISION"
+        echo "Processing a release bot revision (of $RLS_BOT_REVS_COUNT total): $RLS_REVISION"
         process_revision $RLS_REVISION
     done
 
     echo "Done handling release bot commits"
 }
 
-echo "Uploading the following revisions: $(echo $REVISION_LIST)"
-REVISION_LIST_ARRAY=(${REVISION_LIST})
+echo "Uploading revisions"
+
+# Optional, add any priority revisions. Example:
+#     REVISION_LIST="86b75a734eebad710e89bff301516c9f6ba3c8a 43e38a35389de98fa0b7d5cf66a550d4ffa5615 2a7440aadcdb4ac0da5c0a0b4341b74bbf84453"  # these revs are 404ing but chromium doesnt know them.
+REVISION_LIST=""
+mark_step "Attempting any hardcoded revisions"
 for REVISION in $REVISION_LIST; do
-    for i in "${!REVISION_LIST_ARRAY[@]}"; do
-       if [[ "${REVISION_LIST_ARRAY[$i]}" = "${REVISION}" ]]; then
-            # Log our progress
-            echo "Processing $(expr ${i} + 1) of ${#REVISION_LIST_ARRAY[@]} total revisions";
-
-            # Process all rls bot commits, as they are the most important.
-            # Only do this every 5 revisions as `git fetch` can take a couple minutes.
-            if [ $(( $(expr ${i}) % 5 )) -eq 0 ]; then
-                process_rls_revisions
-            fi
-       fi
-    done
-
     process_revision $REVISION
 done
+
+mark_step "Attempting release revisions"
+process_rls_revisions
+
+echo "Completed uploader cycle."

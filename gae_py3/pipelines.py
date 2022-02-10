@@ -24,6 +24,7 @@ DOES_NOT_EXIST = DoesNotExist()
 
 
 class BaseProvider(ABC, Generic[ParameterType, ContentType]):
+
   @property
   def name(self):
     return self.__class__.__name__

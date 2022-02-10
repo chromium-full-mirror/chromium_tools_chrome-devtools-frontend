@@ -76,16 +76,14 @@ def serve_rev(revision: str, filename: str) -> flask.Response:
     500: Unhandled code exceptions.
   """
   # Log revision and version mapping
-  usage_logger.log_struct(
-    {
-        "type": "version",
-        "body": {
+  usage_logger.log_struct({
+      "type": "version",
+      "body": {
           "revision": revision,
           "version": get_version_from_revision(revision),
           "source": "serve_rev"
-        }
-    }
-  )
+      }
+  })
 
   # Retrieve file for revision
   content = get_file_from_revision(revision, filename)
@@ -113,16 +111,14 @@ def serve_static(version: str, filename: str) -> flask.Response:
     500: Unhandled code exceptions.
   """
   # Log revision and version mapping
-  usage_logger.log_struct(
-    {
-        "type": "version",
-        "body": {
+  usage_logger.log_struct({
+      "type": "version",
+      "body": {
           "revision": None,
           "version": version,
           "source": "serve_static"
-        }
-    }
-  )
+      }
+  })
 
   # Retrieve file for revision
   content = get_file_from_version(version, filename)

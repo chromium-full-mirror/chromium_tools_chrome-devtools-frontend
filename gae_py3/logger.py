@@ -1,10 +1,16 @@
-import logging
+#!/usr/bin/env python3
+# Copyright (c) 2022 The Chromium Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
 import json
+import logging
 
 from config import IS_GAE
 
 
 class FallbackLogger():
+
   def log_struct(self, body, *args, **kwargs):  # pylint: disable=W0613
     logging.info(json.dumps(body))
 

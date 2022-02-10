@@ -16,6 +16,7 @@ from google.cloud import storage
 from config import (CHROME_SIGNED_ARTIFACT_PATH, CHROME_SIGNED_BUCKET,
                     CHROME_SIGNED_ZIP_BASE_DIR, LEGACY_BUCKET, LOCAL_BUCKET)
 from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
+from storage_helper import download_blob
 from versions import (get_version_from_revision, is_valid_revision,
                       is_valid_version)
 
@@ -50,12 +51,12 @@ class LocalBucketProvider(BaseFileProvider):
   def retrieve(self, params):
     # Retrieve blob content from local bucket
     path = self.get_local_path(*params)
-    blob = self.bucket.get_blob(path)
+    blob = download_blob(self.bucket, path)
 
-    if not blob:
+    if blob is None:
       return CONTINUE_SEARCH
 
-    return cast(bytes, blob.download_as_bytes())
+    return blob
 
   def process_response(self, provider, params, content):
     # Save file content on local bucket
@@ -103,13 +104,13 @@ class ZipFileProvider(BaseFileProvider, ABC):
       Tuple[bool, bool]: (table of content exists, file exists in toc)
     """
     toc_path = self.get_zip_toc_path(blobname)
-    toc_blob = self.local_bucket.get_blob(toc_path)
-    if not toc_blob:
+    toc_blob = download_blob(self.local_bucket, toc_path)
+    if toc_blob is None:
       logging.info("Requested zip toc for %s, but toc does not exist.",
                    toc_path)
       return False, False
 
-    toc_file = toc_blob.download_as_bytes().decode("utf-8").strip('\n')
+    toc_file = toc_blob.decode("utf-8").strip('\n')
 
     return True, filename in toc_file.split("\n")
 
@@ -130,7 +131,7 @@ class ZipFileProvider(BaseFileProvider, ABC):
   def extract_from_zip_blob(self, blobnames, filename):
     """Extract a file from a list of blobs.
 
-    Searches for the first existing blob in a list of blobs and extracts the 
+    Searches for the first existing blob in a list of blobs and extracts the
     file.
 
     Args:
@@ -151,14 +152,13 @@ class ZipFileProvider(BaseFileProvider, ABC):
         return DOES_NOT_EXIST
 
       # Retrieve zip archive
-      blob = self.bucket.get_blob(blobname)
-      if not blob:
+      content = download_blob(self.bucket, blobname)
+      if content is None:
         logging.warning("Requested file %s, but the archive %s does not exist",
                         filename, blobname)
         continue
 
       # Extract requested file
-      content = blob.download_as_bytes()
       with io.BytesIO(content) as zip_bytes, \
           zipfile.ZipFile(zip_bytes) as zip_file:
 
@@ -220,13 +220,13 @@ class ChromeSignedProvider(ZipFileProvider):
     # ["100.0.5911.3", "100.0.5911.2", "100.0.5911.1", "100.0.5911.0"]
     v = LooseVersion(version)
     patch_versions = [
-      ".".join(version.split(".")[:3] + [str(patch)])
-      for patch in reversed(range(0, v.version[3] + 1))
+        ".".join(version.split(".")[:3] + [str(patch)])
+        for patch in reversed(range(0, v.version[3] + 1))
     ]
 
     return [
-      CHROME_SIGNED_ARTIFACT_PATH % patch_version
-      for patch_version in patch_versions
+        CHROME_SIGNED_ARTIFACT_PATH % patch_version
+        for patch_version in patch_versions
     ]
 
 
@@ -256,12 +256,12 @@ class LegacyM99ZipProvider(LegacyBucketMixin, ZipFileProvider, ABC):
 
   def get_blobnames(self, revision, version):
     meta_filename = self.get_meta_filename(revision, version)
-    meta_blob = self.bucket.get_blob(meta_filename)
-    if not meta_blob:
+    meta_blob = download_blob(self.bucket, meta_filename)
+    if meta_blob is None:
       logging.warning("Requested file %s does not exist", meta_filename)
       return []
 
-    zip_file_name = meta_blob.download_as_bytes().decode("utf-8").strip(' \t\n')
+    zip_file_name = meta_blob.decode("utf-8").strip(' \t\n')
 
     return [self.LEGACY_M99_ZIPS_PATH % zip_file_name]
 
@@ -365,14 +365,13 @@ class LegacyM99FilesProvider(LegacyBucketMixin, BaseFileProvider):
 
     # Load ToC including hashes for this revision
     meta_filename = self.LEGACY_M99_META_PATH % revision
-    meta_blob = self.bucket.get_blob(meta_filename)
-    if not meta_blob:
+    meta_blob = download_blob(self.bucket, meta_filename)
+    if meta_blob is None:
       logging.info("Skip provider; meta file %s does not exist", meta_filename)
       return CONTINUE_SEARCH
 
     # Find requested file hash and name in ToC
-    hash_entries = (
-        meta_blob.download_as_bytes().decode("utf-8").strip("\n").split('\n'))
+    hash_entries = (meta_blob.decode("utf-8").strip("\n").split('\n'))
     file_hash = None
 
     for hash_entry in hash_entries:
@@ -388,14 +387,14 @@ class LegacyM99FilesProvider(LegacyBucketMixin, BaseFileProvider):
 
     # Download file from hash folder
     hash_filename = self.LEGACY_M99_HASH_PATH % file_hash
-    hash_blob = self.bucket.get_blob(hash_filename)
-    if not hash_blob:
+    hash_blob = download_blob(self.bucket, hash_filename)
+    if hash_blob is None:
       logging.warning(
           "Skip provider; hash file %s does not exist for revision %s",
           hash_filename, revision)
       return CONTINUE_SEARCH
 
-    return cast(bytes, hash_blob.download_as_bytes())
+    return hash_blob
 
 
 # The order is important since the next provider will only be requested if the

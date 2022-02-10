@@ -166,24 +166,26 @@ class ZipFileProviderTest(TestCase):
     provider = self.get_provider()
 
     # Happy path
-    self.assertEqual(provider.extract_from_zip_blob(
-        [VERSION_1], VALID_FILE_A), SAMPLE_CONTENT)
+    self.assertEqual(
+        provider.extract_from_zip_blob([VERSION_1], VALID_FILE_A),
+        SAMPLE_CONTENT)
 
     # Archive does not exist in bucket
-    self.assertEqual(provider.extract_from_zip_blob(
-        [VERSION_100], VALID_FILE_A), C)
+    self.assertEqual(
+        provider.extract_from_zip_blob([VERSION_100], VALID_FILE_A), C)
 
     # Second archive exists in bucket
-    self.assertEqual(provider.extract_from_zip_blob(
-        [VERSION_100, VERSION_1], VALID_FILE_A), SAMPLE_CONTENT)
+    self.assertEqual(
+        provider.extract_from_zip_blob([VERSION_100, VERSION_1], VALID_FILE_A),
+        SAMPLE_CONTENT)
 
     # File does not exist in archive
-    self.assertEqual(provider.extract_from_zip_blob(
-        [VERSION_1], INVALID_FILE_1), D)
+    self.assertEqual(
+        provider.extract_from_zip_blob([VERSION_1], INVALID_FILE_1), D)
 
     # File exists in second archive only
-    self.assertEqual(provider.extract_from_zip_blob(
-        [VERSION_2, VERSION_1], VALID_FILE_A), D)
+    self.assertEqual(
+        provider.extract_from_zip_blob([VERSION_2, VERSION_1], VALID_FILE_A), D)
 
     # No blob provided
     self.assertEqual(provider.extract_from_zip_blob([], VALID_FILE_A), C)
@@ -241,11 +243,11 @@ class ChromeSignedProviderTest(TestCase):
 
   def test_get_blobnames(self):
     Provider = files.ChromeSignedProvider
-    blobnames_0 = Provider.get_blobnames(None, None, "9.0.12.0")
+    blobnames_0 = Provider.get_blobnames(None, None, "9.0.12.0")  # type: ignore
     self.assertEqual(len(blobnames_0), 1)
     self.assertEqual(blobnames_0[0], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.0")
 
-    blobnames_3 = Provider.get_blobnames(None, None, "9.0.12.3")
+    blobnames_3 = Provider.get_blobnames(None, None, "9.0.12.3")  # type: ignore
     self.assertEqual(len(blobnames_3), 4)
     self.assertEqual(blobnames_3[0], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.3")
     self.assertEqual(blobnames_3[1], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.2")

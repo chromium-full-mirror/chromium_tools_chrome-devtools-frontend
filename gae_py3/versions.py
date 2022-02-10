@@ -15,6 +15,7 @@ from google.cloud import storage
 
 from config import LOCAL_BUCKET
 from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
+from storage_helper import download_blob
 
 CHROMIUM_DASH_URL = "https://chromiumdash.appspot.com/fetch_commit?commit="
 REPOSITORY_URL = (
@@ -61,10 +62,8 @@ class LocalMemoryProvider(BaseVersionProvider):
     self.version_by_revision: Dict[str, str] = dict()
 
   def retrieve(self, revision):
-    return (
-        self.version_by_revision.get(revision, CONTINUE_SEARCH) or
-        DOES_NOT_EXIST
-    )
+    return (self.version_by_revision.get(revision, CONTINUE_SEARCH) or
+            DOES_NOT_EXIST)
 
   def process_response(self, provider, revision, version):
     # Do not cache responses from the provider itself
@@ -88,12 +87,12 @@ class LocalBucketProvider(BaseVersionProvider):
     return f"version_by_revision/{revision}"
 
   def retrieve(self, revision):
-    blob = self.bucket.get_blob(self._get_bucket_path(revision))
+    blob = download_blob(self.bucket, self._get_bucket_path(revision))
 
-    if not blob:
+    if blob is None:
       return CONTINUE_SEARCH
 
-    return cast(str, blob.download_as_bytes().decode("utf-8"))
+    return blob.decode("utf-8")
 
   def process_response(self, provider, revision, version):
     # Do not cache responses from the provider itself or None

@@ -5,14 +5,19 @@
 
 from typing import Optional, Union
 
+from google.api_core.exceptions import NotFound
+
 
 class MockedBlob:
 
-  def __init__(self, bucket: Optional['MockedBucket'],
-               blob_name: Optional[str]):
+  def __init__(self,
+               bucket: Optional['MockedBucket'],
+               blob_name: Optional[str],
+               exists: bool = True):
     self.bucket = bucket
     self.blob_name = blob_name
     self.byte_content = None
+    self._exists = exists
 
   @classmethod
   def from_content(cls, byte_content: bytes) -> 'MockedBlob':
@@ -26,8 +31,11 @@ class MockedBlob:
 
     self.byte_content = content
     self.bucket.blobs[self.blob_name] = self
+    self._exists = True
 
   def download_as_bytes(self) -> bytes:
+    if not self._exists:
+      raise NotFound("404 GET No mocked blob")
     return self.byte_content
 
 
@@ -36,8 +44,8 @@ class MockedBucket:
   def __init__(self, initial_blobs=None):
     self.blobs = initial_blobs or {}
 
-  def get_blob(self, blob_name: str) -> Optional[MockedBlob]:
-    return self.blobs.get(blob_name)
-
   def blob(self, name: str) -> MockedBlob:
-    return MockedBlob(self, name)
+    if name in self.blobs:
+      return self.blobs[name]
+
+    return MockedBlob(self, name, exists=False)

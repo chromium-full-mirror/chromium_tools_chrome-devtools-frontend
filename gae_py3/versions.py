@@ -15,7 +15,7 @@ from google.cloud import storage
 
 from config import LOCAL_BUCKET
 from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
-from storage_helper import download_blob
+from storage_helper import download_blob, upload_from_string
 
 CHROMIUM_DASH_URL = "https://chromiumdash.appspot.com/fetch_commit?commit="
 REPOSITORY_URL = (
@@ -100,7 +100,7 @@ class LocalBucketProvider(BaseVersionProvider):
       return
 
     blob = self.bucket.blob(self._get_bucket_path(revision))
-    blob.upload_from_string(version)
+    upload_from_string(blob, version)
 
 
 class ChromiumDashProvider(BaseVersionProvider):

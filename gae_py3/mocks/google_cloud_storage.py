@@ -25,7 +25,9 @@ class MockedBlob:
     blob.byte_content = byte_content
     return blob
 
-  def upload_from_string(self, content: Union[str, bytes]) -> None:
+  def upload_from_string(self,
+                         content: Union[str, bytes],
+                         if_generation_match=None) -> None:  # pylint: disable=W0613
     if isinstance(content, str):
       content = content.encode("utf-8")
 

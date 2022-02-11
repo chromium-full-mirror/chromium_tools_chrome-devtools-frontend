@@ -16,7 +16,7 @@ from google.cloud import storage
 from config import (CHROME_SIGNED_ARTIFACT_PATH, CHROME_SIGNED_BUCKET,
                     CHROME_SIGNED_ZIP_BASE_DIR, LEGACY_BUCKET, LOCAL_BUCKET)
 from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
-from storage_helper import download_blob
+from storage_helper import download_blob, upload_from_string
 from versions import (get_version_from_revision, is_valid_revision,
                       is_valid_version)
 
@@ -68,7 +68,7 @@ class LocalBucketProvider(BaseFileProvider):
 
     path = self.get_local_path(*params)
     blob = self.bucket.blob(path)
-    blob.upload_from_string(content)
+    upload_from_string(blob, content)
 
 
 class ZipFileProvider(BaseFileProvider, ABC):
@@ -124,7 +124,7 @@ class ZipFileProvider(BaseFileProvider, ABC):
 
     path = self.get_zip_toc_path(blobname)
     blob = self.local_bucket.blob(path)
-    blob.upload_from_string(toc)
+    upload_from_string(blob, toc)
 
     return paths
 

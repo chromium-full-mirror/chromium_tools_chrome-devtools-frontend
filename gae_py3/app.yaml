@@ -2,5 +2,8 @@ runtime: python38
 
 instance_class: F4
 
+automatic_scaling:
+  max_pending_latency: 1s
+
 env_variables:
   LOCAL_BUCKET: "chrome-devtools-frontend-local-bucket"

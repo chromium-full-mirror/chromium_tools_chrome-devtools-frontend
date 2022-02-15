@@ -116,6 +116,9 @@ class MockZipFileProvider(files.ZipFileProvider):
 
 class ZipFileProviderTest(TestCase):
 
+  FILE_VALID = f"{MockZipFileProvider.TEST_ZIP_PATH}{VALID_FILE_A}"
+  FILE_INVALID = f"{MockZipFileProvider.TEST_ZIP_PATH}{INVALID_FILE_1}"
+
   def get_provider(self):
     provider = MockZipFileProvider()
 
@@ -145,30 +148,47 @@ class ZipFileProviderTest(TestCase):
 
     # Add mock zip table of content for local bucket
     zip_toc_path = provider.get_zip_toc_path(VERSION_1)
-    filename = f"{MockZipFileProvider.TEST_ZIP_PATH}{VALID_FILE_A}"
     provider.local_bucket = MockedBucket({
-        zip_toc_path: MockedBlob.from_content(f"{filename}\n".encode("utf-8")),
+        zip_toc_path: MockedBlob.from_content(
+            f"{self.FILE_VALID}\n".encode("utf-8")),
     })
 
-    filename_valid = f"{MockZipFileProvider.TEST_ZIP_PATH}{VALID_FILE_A}"
-    filename_invalid = f"{MockZipFileProvider.TEST_ZIP_PATH}{VALID_FILE_B}"
+    self.assertEqual(
+        provider.is_file_in_zip(VERSION_1, self.FILE_VALID), (True, True))
 
     self.assertEqual(
-        provider.is_file_in_zip(VERSION_1, filename_valid), (True, True))
+        provider.is_file_in_zip(VERSION_1, self.FILE_INVALID), (True, False))
 
-    self.assertEqual(
-        provider.is_file_in_zip(VERSION_1, filename_invalid), (True, False))
-
-    self.assertFalse(provider.is_file_in_zip(VERSION_2, filename_valid)[0])
+    self.assertFalse(provider.is_file_in_zip(VERSION_2, self.FILE_VALID)[0])
 
   @mock.patch("files.storage")
   def test_extract_from_zip_blob(self, *mocks):  # pylint: disable=W0613
     provider = self.get_provider()
 
-    # Happy path
+    # No ToC exists yet
+    toc_path = provider.get_zip_toc_path(VERSION_1)
+    self.assertNotIn(toc_path, provider.local_bucket.blobs)
+
+    # Happy path without pre-check in ToC
     self.assertEqual(
         provider.extract_from_zip_blob([VERSION_1], VALID_FILE_A),
         SAMPLE_CONTENT)
+
+    # After requesting the blob once, the ToC exists
+    self.assertIn(toc_path, provider.local_bucket.blobs)
+
+    # …and contains the test file
+    toc_blob = provider.local_bucket.blobs.get(toc_path)
+    self.assertIn(self.FILE_VALID,
+        toc_blob.download_as_bytes().decode("utf-8").strip('\n').split("\n"))
+
+    download_count = toc_blob._download_as_bytes_count
+
+    # Happy path with pre-check in ToC
+    self.assertEqual(
+        provider.extract_from_zip_blob([VERSION_1], VALID_FILE_A),
+        SAMPLE_CONTENT)
+    self.assertEqual(toc_blob._download_as_bytes_count, download_count + 1)
 
     # Archive does not exist in bucket
     self.assertEqual(

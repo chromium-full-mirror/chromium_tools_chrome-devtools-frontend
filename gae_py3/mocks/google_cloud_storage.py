@@ -14,6 +14,7 @@ class MockedBlob:
                bucket: Optional['MockedBucket'],
                blob_name: Optional[str],
                exists: bool = True):
+    self._download_as_bytes_count = 0
     self.bucket = bucket
     self.blob_name = blob_name
     self.byte_content = None
@@ -38,6 +39,7 @@ class MockedBlob:
   def download_as_bytes(self) -> bytes:
     if not self._exists:
       raise NotFound("404 GET No mocked blob")
+    self._download_as_bytes_count += 1
     return self.byte_content
 
 

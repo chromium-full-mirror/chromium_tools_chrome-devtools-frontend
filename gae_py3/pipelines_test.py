@@ -44,16 +44,15 @@ class SecondProvider(BaseProvider[str, str]):
     return CONTINUE_SEARCH
 
 
-mocked_providers = [FirstProvider(), SecondProvider()]
-
-
 class PipelineTest(TestCase):
 
-  def test_provider_pipeline(self):
-    fp, sp = mocked_providers
-    fp.clear_cache()
+  def get_mocked_providers(self):
+    return [FirstProvider(), SecondProvider()]
 
-    pl = Pipeline[str, str](mocked_providers)
+  def test_provider_pipeline(self):
+    fp, sp = self.get_mocked_providers()
+
+    pl = Pipeline[str, str]([fp, sp])
 
     # Request some content from the pipeline
     self.assertEqual(pl.retrieve(VALID_PARAM_1), RESPONSE_1)

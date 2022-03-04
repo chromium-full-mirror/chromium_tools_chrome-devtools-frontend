@@ -1,7 +1,0 @@
-flask==1.0.2
-requests==2.26.0
-google-cloud-storage==1.42.3
-google-cloud-logging==3.0.0
-google-auth==2.3.1
-googleapis-common-protos==1.54.0
-markdown==3.3.4

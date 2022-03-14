@@ -1,7 +1,9 @@
 # DevTools Frontend
 
 ## References
-* [Design Document (internal)](http://go/devtools-hosting-app)
+* [Design document (internal)](http://go/devtools-hosting-app)
+* [Access production environment (internal)](http://go/devtools-hosting-app#bookmark=id.dvkcvwdww4z7)
+* [Report a bug](https://bugs.chromium.org/p/chromium/issues/entry?components=Platform%3EDevTools)
 * [Code](https://chromium.googlesource.com/chromium/tools/chrome-devtools-frontend/+/refs/heads/main/gae_py3/)
 
 ## Overview

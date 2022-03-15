@@ -149,8 +149,8 @@ class ZipFileProviderTest(TestCase):
     # Add mock zip table of content for local bucket
     zip_toc_path = provider.get_zip_toc_path(VERSION_1)
     provider.local_bucket = MockedBucket({
-        zip_toc_path: MockedBlob.from_content(
-            f"{self.FILE_VALID}\n".encode("utf-8")),
+        zip_toc_path:
+            MockedBlob.from_content(f"{self.FILE_VALID}\n".encode("utf-8")),
     })
 
     self.assertEqual(
@@ -179,7 +179,8 @@ class ZipFileProviderTest(TestCase):
 
     # …and contains the test file
     toc_blob = provider.local_bucket.blobs.get(toc_path)
-    self.assertIn(self.FILE_VALID,
+    self.assertIn(
+        self.FILE_VALID,
         toc_blob.download_as_bytes().decode("utf-8").strip('\n').split("\n"))
 
     download_count = toc_blob._download_as_bytes_count

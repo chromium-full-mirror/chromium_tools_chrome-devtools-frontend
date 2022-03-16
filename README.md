@@ -1,11 +1,9 @@
 This repo contains:
 
-* the infra for serving the devtools frontend from appengine (`gae`), written in python 2
-* the infra for uploading new frontend assets to GCS (`gce`).
+* the infra for serving the devtools frontend from Google's app engine (`gae_py3`)
 
-* the infra for serving the devtools frontend from appengine (`gae_py3`), migrated to python 3
+See this [README](gae_py3/README.md) and
+[go/devtools-hosting-app](http://go/devtools-hosting-app) for details.
 
-The projects `gae` and `gce` will be deprecated when the transition from py2 to py3 is completed.
-
-
-See [go/devtools-uploader](http://go/devtools-uploader) for details.
+[go/devtools-uploader](http://go/devtools-uploader) references to a deprecated
+version of this app.

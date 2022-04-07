@@ -31,11 +31,8 @@ class BaseFileProvider(BaseProvider[Tuple[str, str], bytes], ABC):
   def get_bucketname(self):
     pass
 
-  def get_storage_client(self):
-    return storage.Client()
-
   def __init__(self):
-    self.bucket = self.get_storage_client().bucket(self.get_bucketname())
+    self.bucket = storage.Client().bucket(self.get_bucketname())
 
 
 class LocalBucketProvider(BaseFileProvider):
@@ -231,9 +228,6 @@ class ChromeSignedProvider(ZipFileProvider):
 
 
 class LegacyBucketMixin:
-
-  def get_storage_client(self):
-    return storage.Client.create_anonymous_client()
 
   def get_bucketname(self):
     return LEGACY_BUCKET

@@ -13,8 +13,8 @@ from typing import Optional, Set, Tuple, cast
 
 from google.cloud import storage
 
-from config import (CHROME_SIGNED_ARTIFACT_PATH, CHROME_SIGNED_BUCKET,
-                    CHROME_SIGNED_ZIP_BASE_DIR, LEGACY_BUCKET, LOCAL_BUCKET)
+from config import (CHROME_UNSIGNED_ARTIFACT_PATH, CHROME_UNSIGNED_BUCKET,
+                    CHROME_UNSIGNED_ZIP_BASE_DIR, LEGACY_BUCKET, LOCAL_BUCKET)
 from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
 from storage_helper import download_blob, upload_from_string
 from versions import (get_version_from_revision, is_valid_revision,
@@ -201,10 +201,10 @@ class ChromeSignedProvider(ZipFileProvider):
   """
 
   def get_bucketname(self):
-    return CHROME_SIGNED_BUCKET
+    return CHROME_UNSIGNED_BUCKET
 
   def get_zip_base_dir(self):
-    return CHROME_SIGNED_ZIP_BASE_DIR
+    return CHROME_UNSIGNED_ZIP_BASE_DIR
 
   def applies_to_version(self, major_version):
     return major_version > LAST_LEGACY_MAJOR
@@ -222,7 +222,7 @@ class ChromeSignedProvider(ZipFileProvider):
     ]
 
     return [
-        CHROME_SIGNED_ARTIFACT_PATH % patch_version
+        CHROME_UNSIGNED_ARTIFACT_PATH % patch_version
         for patch_version in patch_versions
     ]
 

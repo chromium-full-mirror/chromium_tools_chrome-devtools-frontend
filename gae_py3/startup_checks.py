@@ -8,7 +8,7 @@ from typing import Type
 
 from google.cloud import storage
 
-from config import CHROME_SIGNED_BUCKET, LOCAL_BUCKET
+from config import CHROME_UNSIGNED_BUCKET, LOCAL_BUCKET
 from versions import (BaseVersionProvider, ChromiumDashProvider,
                       ChromiumRepositoryProvider)
 
@@ -33,13 +33,13 @@ class ChromeSignedBucketPermissionCheck:
   granted for the active GCP service account.
   """
   message = (
-      f"No permissions to access remote bucket {CHROME_SIGNED_BUCKET}; check "
+      f"No permissions to access remote bucket {CHROME_UNSIGNED_BUCKET}; check "
       "permissions")
 
   @property
   def is_fulfilled(self) -> bool:
     try:
-      bucket = storage.Client().get_bucket(CHROME_SIGNED_BUCKET)
+      bucket = storage.Client().get_bucket(CHROME_UNSIGNED_BUCKET)
       return bool(bucket)
     except Exception:
       return False

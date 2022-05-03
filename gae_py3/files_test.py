@@ -11,7 +11,7 @@ from unittest import TestCase, mock
 import pytest
 
 import files
-from config import CHROME_SIGNED_ARTIFACT_PATH
+from config import CHROME_UNSIGNED_ARTIFACT_PATH
 from mocks.google_cloud_storage import MockedBlob, MockedBucket
 
 C = files.CONTINUE_SEARCH
@@ -266,14 +266,14 @@ class ChromeSignedProviderTest(TestCase):
     Provider = files.ChromeSignedProvider
     blobnames_0 = Provider.get_blobnames(None, None, "9.0.12.0")  # type: ignore
     self.assertEqual(len(blobnames_0), 1)
-    self.assertEqual(blobnames_0[0], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.0")
+    self.assertEqual(blobnames_0[0], CHROME_UNSIGNED_ARTIFACT_PATH % "9.0.12.0")
 
     blobnames_3 = Provider.get_blobnames(None, None, "9.0.12.3")  # type: ignore
     self.assertEqual(len(blobnames_3), 4)
-    self.assertEqual(blobnames_3[0], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.3")
-    self.assertEqual(blobnames_3[1], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.2")
-    self.assertEqual(blobnames_3[2], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.1")
-    self.assertEqual(blobnames_3[3], CHROME_SIGNED_ARTIFACT_PATH % "9.0.12.0")
+    self.assertEqual(blobnames_3[0], CHROME_UNSIGNED_ARTIFACT_PATH % "9.0.12.3")
+    self.assertEqual(blobnames_3[1], CHROME_UNSIGNED_ARTIFACT_PATH % "9.0.12.2")
+    self.assertEqual(blobnames_3[2], CHROME_UNSIGNED_ARTIFACT_PATH % "9.0.12.1")
+    self.assertEqual(blobnames_3[3], CHROME_UNSIGNED_ARTIFACT_PATH % "9.0.12.0")
 
 
 class LegacyM99ZipProviderTest(TestCase):

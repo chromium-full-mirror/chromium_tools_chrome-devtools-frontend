@@ -13,3 +13,6 @@ luci_gae_vars:
 
 env_variables:
   LOCAL_BUCKET: ${LOCAL_BUCKET}
+
+build_env_variables:
+  PIP_NO_DEPS: 1

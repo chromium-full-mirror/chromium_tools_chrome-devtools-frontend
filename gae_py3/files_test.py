@@ -106,8 +106,8 @@ class MockZipFileProvider(files.ZipFileProvider):
       return [version]
     return []
 
-  def get_zip_base_dir(self):
-    return self.TEST_ZIP_PATH
+  def get_zip_base_dirs(self):
+    return [self.TEST_ZIP_PATH]
 
   def applies_to_version(self, major_version):
     self.applies_to_version_calls += 1
@@ -143,7 +143,7 @@ class ZipFileProviderTest(TestCase):
     return provider
 
   @mock.patch("files.storage")
-  def test_is_file_in_zip(self, *mocks):  # pylint: disable=W0613
+  def test_is_any_file_in_zip(self, *mocks):  # pylint: disable=W0613
     provider = self.get_provider()
 
     # Add mock zip table of content for local bucket
@@ -154,12 +154,22 @@ class ZipFileProviderTest(TestCase):
     })
 
     self.assertEqual(
-        provider.is_file_in_zip(VERSION_1, self.FILE_VALID), (True, True))
+        provider.is_any_file_in_zip(VERSION_1, [self.FILE_VALID]),
+        (True, self.FILE_VALID))
 
     self.assertEqual(
-        provider.is_file_in_zip(VERSION_1, self.FILE_INVALID), (True, False))
+        provider.is_any_file_in_zip(
+            VERSION_1, [self.FILE_INVALID, self.FILE_VALID, self.FILE_INVALID]),
+        (True, self.FILE_VALID))
 
-    self.assertFalse(provider.is_file_in_zip(VERSION_2, self.FILE_VALID)[0])
+    self.assertEqual(provider.is_any_file_in_zip(VERSION_1, []), (True, None))
+
+    self.assertEqual(
+        provider.is_any_file_in_zip(VERSION_1, [self.FILE_INVALID]),
+        (True, None))
+
+    self.assertFalse(
+        provider.is_any_file_in_zip(VERSION_2, [self.FILE_VALID])[0])
 
   @mock.patch("files.storage")
   def test_extract_from_zip_blob(self, *mocks):  # pylint: disable=W0613

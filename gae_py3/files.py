@@ -14,7 +14,7 @@ from typing import Optional, Set, Tuple, cast
 from google.cloud import storage
 
 from config import (CHROME_UNSIGNED_ARTIFACT_PATH, CHROME_UNSIGNED_BUCKET,
-                    CHROME_UNSIGNED_ZIP_BASE_DIR, LEGACY_BUCKET, LOCAL_BUCKET)
+                    CHROME_UNSIGNED_ZIP_BASE_DIRS, LEGACY_BUCKET, LOCAL_BUCKET)
 from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
 from storage_helper import download_blob, upload_from_string
 from versions import (get_version_from_revision, is_valid_revision,
@@ -80,7 +80,7 @@ class ZipFileProvider(BaseFileProvider, ABC):
     pass
 
   @abstractmethod
-  def get_zip_base_dir(self):
+  def get_zip_base_dirs(self):
     pass
 
   def applies_to_version(self, major_version):  # pylint: disable=W0613
@@ -90,26 +90,31 @@ class ZipFileProvider(BaseFileProvider, ABC):
     bucketname = self.get_bucketname()
     return self.ZIP_TOC_PATH % (bucketname, blobname)
 
-  def is_file_in_zip(self, blobname, filename) -> Tuple[bool, bool]:
-    """Validate that a file is listed in the zip's table of content.
+  def is_any_file_in_zip(self, blobname,
+                         filenames) -> Tuple[bool, Optional[str]]:
+    """Validate that any of the files is listed in the zip's table of content.
 
     Args:
       blobname (str): Name of the zip archive
-      filename (str): Expected file within the zip
+      filenames (str[]): One of the expected files within the zip
 
     Returns:
-      Tuple[bool, bool]: (table of content exists, file exists in toc)
+      Tuple[bool, Optional[str]]: (table of content exists, existing file)
     """
     toc_path = self.get_zip_toc_path(blobname)
     toc_blob = download_blob(self.local_bucket, toc_path)
     if toc_blob is None:
       logging.info("Requested zip toc for %s, but toc does not exist.",
                    toc_path)
-      return False, False
+      return False, None
 
     toc_file = toc_blob.decode("utf-8").strip('\n')
 
-    return True, filename in toc_file.split("\n")
+    for filename in filenames:
+      if filename in toc_file.split("\n"):
+        return True, filename
+
+    return True, None
 
   def save_zip_toc(self, blobname, zip_file) -> Set[str]:
     files = filter(lambda zi: not zi.is_dir(), zip_file.infolist())
@@ -138,14 +143,17 @@ class ZipFileProvider(BaseFileProvider, ABC):
     Returns:
       Union[bytes, DOES_NOT_EXIST, CONTINUE_SEARCH]
     """
-    path = f"{self.get_zip_base_dir()}{filename}"
+    paths = [f"{path}{filename}" for path in self.get_zip_base_dirs()]
 
     for blobname in blobnames:
       # Validate that file is in zip's table of content
-      toc_exists, file_in_toc = self.is_file_in_zip(blobname, path)
-      if toc_exists and not file_in_toc:
-        logging.info("Requested file %s not found in toc of archive %s.", path,
-                     blobname)
+      toc_exists, path = self.is_any_file_in_zip(blobname, paths)
+      if toc_exists and path is None:
+        logging.info(
+            "None of the requested files %s found in toc of archive %s.",
+            ", ".join(paths),
+            blobname,
+        )
         return DOES_NOT_EXIST
 
       # Retrieve zip archive
@@ -160,8 +168,14 @@ class ZipFileProvider(BaseFileProvider, ABC):
           zipfile.ZipFile(zip_bytes) as zip_file:
 
         if not toc_exists:
-          paths = self.save_zip_toc(blobname, zip_file)
-          if path not in paths:
+          paths_in_zip = self.save_zip_toc(blobname, zip_file)
+
+          for p in paths:
+            if p in paths_in_zip:
+              path = p
+              break
+
+          if path is None:
             logging.info("File %s not found in gs://%s/%s", filename,
                          self.get_bucketname(), blobname)
             return DOES_NOT_EXIST
@@ -203,8 +217,8 @@ class ChromeSignedProvider(ZipFileProvider):
   def get_bucketname(self):
     return CHROME_UNSIGNED_BUCKET
 
-  def get_zip_base_dir(self):
-    return CHROME_UNSIGNED_ZIP_BASE_DIR
+  def get_zip_base_dirs(self):
+    return CHROME_UNSIGNED_ZIP_BASE_DIRS
 
   def applies_to_version(self, major_version):
     return major_version > LAST_LEGACY_MAJOR
@@ -242,8 +256,8 @@ class LegacyM99ZipProvider(LegacyBucketMixin, ZipFileProvider, ABC):
   LEGACY_M99_REVS_PATH = "revs/@%s"
   LEGACY_M99_ZIPS_PATH = "zips/%s.zip"
 
-  def get_zip_base_dir(self):
-    return ''
+  def get_zip_base_dirs(self):
+    return ['']
 
   def get_meta_filename(self, revision, version):  # pylint: disable=W0613
     return self.LEGACY_M99_REVS_PATH % revision

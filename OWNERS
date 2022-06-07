@@ -4,6 +4,8 @@ cjamcl@chromium.org
 yangguo@chromium.org
 alexschulze@chromium.org
 liviurau@chromium.org
+machenbach@chromium.org
+tmrts@chromium.org
 
 # Whitespace file to test the continuous infrastructure.
 per-file whitespace.txt=*

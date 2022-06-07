@@ -61,7 +61,9 @@ class VPythonParser:
     name = rm_prefix(cipd_name, 'infra/python/wheels/')
     name = name.rsplit('/', 1)[0]  # Remove trailing `/${vpython_platform}`
     name = rm_suffix(name, '-py2_py3')
-    return rm_suffix(name, '-py3')
+    name = rm_suffix(name, '-py3')
+    name = name.replace('_', '-')
+    return name
 
   def parse(self) -> List[Tuple[str, str]]:
     """Read the .vpython3 file and create a list of pinned dependencies."""
@@ -83,10 +85,13 @@ class VPythonParser:
       return results
 
 
-def generate_requirements_in():
-  seen = set()
+def retrieve_deps() -> List[Tuple[str, str]]:
   vpython_deps = BASE_PATH.joinpath('.vpython3')
-  deps = MANUAL_PACKAGES + VPythonParser(vpython_deps).parse()
+  return MANUAL_PACKAGES + VPythonParser(vpython_deps).parse()
+
+
+def generate_requirements_in(deps: List[Tuple[str, str]]):
+  seen = set()
 
   # Only add first appearance of each package
   cleaned_deps = list()
@@ -130,12 +135,46 @@ def add_auto_generation_disclaimer():
     txt.write(message)
 
 
+def validate_recursive_dependencies(defined_deps: List[Tuple[str, str]]):
+  """Assert that all recursive dependencies are defined in .vpython3 too."""
+  generated_deps = []
+  with open(REQUIREMENTS_TXT) as f:
+    for line in filter(lambda line: '==' in line, f.readlines()):
+      name, version = line.split('==')
+      version = version[:-3]
+      generated_deps.append((name, version))
+
+  defined_deps_by_name = dict(defined_deps)
+
+  errors = []
+  for name, version in generated_deps:
+    if name not in defined_deps_by_name:
+      errors.append(
+          f'{name}=={version} found in requirements.txt, but not in .vpython3')
+      continue
+    if defined_deps_by_name[name] != version:
+      errors.append(
+          f'{name}=={version} found in requirements.txt, but .vpython3 defines '
+          f'version {defined_deps_by_name[name]}')
+
+  if len(errors) > 0:
+    # Add error formatting and provide hints to fix the issues:
+    errors_msg = '\n'.join(['  · ' + error for error in errors])
+    raise Exception(
+        'Generated requirements.txt differs from definitions in .vpython3:\n\n'
+        + errors_msg + '\n\n' +
+        'Fix the .vpython3 definitions and re-run this command.')
+
+
 def cleanup():
   os.remove(REQUIREMENTS_IN)
 
 
 if __name__ == '__main__':
-  generate_requirements_in()
+  deps = retrieve_deps()
+
+  generate_requirements_in(deps)
   compile_requirements_txt()
+  validate_recursive_dependencies(deps)
   add_auto_generation_disclaimer()
   cleanup()

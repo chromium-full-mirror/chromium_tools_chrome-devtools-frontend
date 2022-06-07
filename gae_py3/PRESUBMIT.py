@@ -8,32 +8,43 @@ import sys
 USE_PYTHON3 = True
 
 
-def CommonChecks(input_api, output_api, pylint_only_changed=True):
-  results = []
+def _RunYapf(input_api, output_api, yapf_only_changed=True):
+  presubmit_base_path = input_api.PresubmitLocalPath()
 
-  # Run Pylint over the files in the directory.
-  if pylint_only_changed:
-    # Get relative paths (to this PRESUBMIT.py) for all changed files
+  if input_api.is_committing:
+    error_message = output_api.PresubmitError
+  else:
+    error_message = output_api.PresubmitPromptWarning
+
+  cmd = ['yapf', '--diff']
+  if yapf_only_changed:
     changed_files = input_api.change.AbsoluteLocalPaths()
     changed_py_files = filter(lambda f: f.endswith('.py'), changed_files)
-    presubmit_base_path = input_api.PresubmitLocalPath()
-    pylint_files_to_check = [
+    cmd += [
         input_api.os_path.relpath(cf, presubmit_base_path)
         for cf in changed_py_files
     ]
   else:
-    pylint_files_to_check = None
+    cmd += ['--recursive', presubmit_base_path]
 
-  # GetPylint runs on all files if an empty list is provided for
-  # `files_to_check`, but no files got changed
-  if pylint_files_to_check is None or len(pylint_files_to_check) > 0:
-    results.extend(
-        input_api.RunTests(
-            input_api.canned_checks.GetPylint(
-                input_api,
-                output_api,
-                files_to_check=pylint_files_to_check,
-                version='2.6')))
+  return input_api.RunTests([
+      input_api.Command(
+          name='Running YAPF; call `yapf -irp .` to fix formatting issues',
+          cmd=cmd,
+          message=error_message,
+          kwargs={},
+          python3=True,
+      )
+  ])
+
+
+def CommonChecks(input_api, output_api, yapf_only_changed=True):
+  results = []
+
+  # Run YAPF
+  results.extend(_RunYapf(input_api, output_api, yapf_only_changed))
+
+  return results
 
   # Run Python unittests.
   results.extend(
@@ -47,8 +58,8 @@ def CommonChecks(input_api, output_api, pylint_only_changed=True):
 
 
 def CheckChangeOnUpload(input_api, output_api):
-  return CommonChecks(input_api, output_api, pylint_only_changed=True)
+  return CommonChecks(input_api, output_api, yapf_only_changed=True)
 
 
 def CheckChangeOnCommit(input_api, output_api):
-  return CommonChecks(input_api, output_api, pylint_only_changed=False)
+  return CommonChecks(input_api, output_api, yapf_only_changed=False)

@@ -13,7 +13,6 @@ CHROME_UNSIGNED_BUCKET = "chrome-unsigned"
 CHROME_UNSIGNED_ARTIFACT_PATH = "desktop-5c0tCh/%s/mac64/devtools-frontend.zip"
 CHROME_UNSIGNED_ZIP_BASE_DIRS = [
     "devtools-frontend/gen/third_party/devtools-frontend-internal/devtools-frontend/front_end/",
-    "devtools-frontend/gen/third_party/devtools-frontend-internal-ng/devtools-frontend/front_end/",
 ]
 
 LEGACY_BUCKET = "chrome-devtools-frontend"

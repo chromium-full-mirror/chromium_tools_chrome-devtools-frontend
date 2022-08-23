@@ -403,5 +403,19 @@ class LegacyM99FilesProviderTest(TestCase):
     self.assertEqual(provider.retrieve((REVISION_1, INVALID_FILE_1)), C)
 
 
+class GetPipelineTest(TestCase):
+
+  @mock.patch("files.storage")
+  def test_get_revision_pipeline(self, *mocks):  # pylint: disable=W0613
+    self.assertGreater(
+        len(files.get_revision_pipeline(PROJECT_FE).providers), 0)
+    self.assertGreater(
+        len(files.get_revision_pipeline(PROJECT_IN).providers), 0)
+
+  @mock.patch("files.storage")
+  def test_get_version_pipeline(self, *mocks):  # pylint: disable=W0613
+    self.assertGreater(len(files.get_version_pipeline().providers), 0)
+
+
 if __name__ == "__main__":
   sys.exit(pytest.main([__file__]))

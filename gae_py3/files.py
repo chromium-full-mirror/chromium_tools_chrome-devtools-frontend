@@ -445,22 +445,22 @@ def get_revision_pipeline(project: Project) -> Pipeline[Tuple[str, str], bytes]:
   if singleton_key in _PIPELINES:
     return _PIPELINES[singleton_key]
 
-    if project == Project.DEVTOOLS_FRONTEND:
-      pipeline = Pipeline[Tuple[str, str], bytes]([
-          LocalBucketProvider(),
-          ChromeUnsignedProvider(CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS),
-          LegacyM99LongRevisionProvider(),
-          LegacyM99ShortRevisionProvider(),
-          LegacyM99FilesProvider(),
-      ])
+  if project == Project.DEVTOOLS_FRONTEND:
+    pipeline = Pipeline[Tuple[str, str], bytes]([
+        LocalBucketProvider(),
+        ChromeUnsignedProvider(CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS),
+        LegacyM99LongRevisionProvider(),
+        LegacyM99ShortRevisionProvider(),
+        LegacyM99FilesProvider(),
+    ])
 
-    if project == Project.DEVTOOLS_INTERNAL:
-      pipeline = Pipeline[Tuple[str, str], bytes]([
-          LocalBucketProvider(project.value),
-          ChromeUnsignedProvider(CHROME_UNSIGNED_DT_INTERNAL_ZIP_BASE_DIRS),
-      ])
+  if project == Project.DEVTOOLS_INTERNAL:
+    pipeline = Pipeline[Tuple[str, str], bytes]([
+        LocalBucketProvider(project.value),
+        ChromeUnsignedProvider(CHROME_UNSIGNED_DT_INTERNAL_ZIP_BASE_DIRS),
+    ])
 
-    _PIPELINES[singleton_key] = pipeline
+  _PIPELINES[singleton_key] = pipeline
 
   return _PIPELINES[singleton_key]
 

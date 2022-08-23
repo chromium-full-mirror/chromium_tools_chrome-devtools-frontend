@@ -5,7 +5,8 @@
 
 import sys
 from typing import Optional
-from unittest import TestCase, mock
+from unittest import mock
+from unittest import TestCase
 
 import google.cloud.storage
 import pytest

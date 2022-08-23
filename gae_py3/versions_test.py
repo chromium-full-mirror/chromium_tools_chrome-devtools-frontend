@@ -6,13 +6,14 @@
 import base64
 import json
 import sys
-from unittest import TestCase, mock
+from unittest import mock
+from unittest import TestCase
 
+from mocks.google_cloud_storage import MockedBlob
+from mocks.google_cloud_storage import MockedBucket
 import pytest
 import requests
-
 import versions
-from mocks.google_cloud_storage import MockedBlob, MockedBucket
 
 VALID_6D_REVISION_NO_A = "1b8b78"
 VALID_40D_REVISION_NO_A = "1b8b78f5838ed0b1c69bb4e51ea0252171854915"

@@ -26,7 +26,7 @@ vpython3 -m pytest
 ## Code Cleanup
 While currently not enforced, you can run
 ```
-pytype . && isort --gitignore . && yapf -irp --exclude '*.pyi'  . && docformatter -ir .
+pytype . && isort -m GRID --gitignore . && yapf -irp --exclude '*.pyi'  . && docformatter -ir .
 ```
 within this directory to type check (*pytype*) and format (*yapf*) the code, sort dependencies (*isort*), and format docstrings (*docformatter*).
 

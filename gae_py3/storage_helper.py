@@ -5,8 +5,10 @@
 
 from typing import Optional, Union
 
-from google.api_core.exceptions import NotFound, PreconditionFailed
-from google.cloud.storage import Blob, Bucket
+from google.api_core.exceptions import NotFound
+from google.api_core.exceptions import PreconditionFailed
+from google.cloud.storage import Blob
+from google.cloud.storage import Bucket
 
 
 def download_blob(bucket: Bucket, blobname: str) -> Optional[bytes]:

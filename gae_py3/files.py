@@ -3,24 +3,38 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+from abc import ABC, abstractmethod
+from distutils.version import LooseVersion
+import enum
 import io
 import logging
 import re
+from typing import cast, Optional, Set, Tuple
 import zipfile
-from abc import ABC, abstractmethod
-from distutils.version import LooseVersion
-from typing import Optional, Set, Tuple, cast
 
+from config import CHROME_UNSIGNED_ARTIFACT_PATH
+from config import CHROME_UNSIGNED_BUCKET
+from config import CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS
+from config import CHROME_UNSIGNED_DT_INTERNAL_ZIP_BASE_DIRS
+from config import LEGACY_BUCKET
+from config import LOCAL_BUCKET
 from google.cloud import storage
-
-from config import (CHROME_UNSIGNED_ARTIFACT_PATH, CHROME_UNSIGNED_BUCKET,
-                    CHROME_UNSIGNED_ZIP_BASE_DIRS, LEGACY_BUCKET, LOCAL_BUCKET)
-from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
-from storage_helper import download_blob, upload_from_string
-from versions import (get_version_from_revision, is_valid_revision,
-                      is_valid_version)
+from pipelines import BaseProvider
+from pipelines import CONTINUE_SEARCH
+from pipelines import DOES_NOT_EXIST
+from pipelines import Pipeline
+from storage_helper import download_blob
+from storage_helper import upload_from_string
+from versions import get_version_from_revision
+from versions import is_valid_revision
+from versions import is_valid_version
 
 LAST_LEGACY_MAJOR = 99
+
+
+class Project(enum.Enum):
+  DEVTOOLS_FRONTEND = "devtools-frontend"
+  DEVTOOLS_INTERNAL = "devtools-internal"
 
 
 class BaseFileProvider(BaseProvider[Tuple[str, str], bytes], ABC):
@@ -41,9 +55,15 @@ class LocalBucketProvider(BaseFileProvider):
   def get_bucketname(self):
     return LOCAL_BUCKET
 
-  def get_local_path(self, revision, filename):
+  def get_local_path(self, revision, filename, project):
     """Return the storage path for a given file within the local bucket."""
-    return f"extracted/{revision}/{filename}"
+
+    # The initial version was only serving devtools-frontend files which are
+    # stored without a suffix. All files will be stored under the proejct suffix
+    if project == Project.DEVTOOLS_FRONTEND:
+      return f"extracted/{revision}/{filename}"
+
+    return f"extracted/{revision}-{project.value}/{filename}"
 
   def retrieve(self, params):
     # Retrieve blob content from local bucket
@@ -80,7 +100,7 @@ class ZipFileProvider(BaseFileProvider, ABC):
     pass
 
   @abstractmethod
-  def get_zip_base_dirs(self):
+  def get_zip_base_dirs(self, project):
     pass
 
   def applies_to_version(self, major_version):  # pylint: disable=W0613
@@ -130,20 +150,21 @@ class ZipFileProvider(BaseFileProvider, ABC):
 
     return paths
 
-  def extract_from_zip_blob(self, blobnames, filename):
+  def extract_from_zip_blob(self, blobnames, filename, project):
     """Extract a file from a list of blobs.
 
     Searches for the first existing blob in a list of blobs and extracts the
     file.
 
     Args:
-      blobnames (str[]): List of potentially existing blobs.
+      blobnames (str[]): List of potentially existing blobs
       filename (str): File to extract from the blob
+      project (Project): Project to serve file from
 
     Returns:
       Union[bytes, DOES_NOT_EXIST, CONTINUE_SEARCH]
     """
-    paths = [f"{path}{filename}" for path in self.get_zip_base_dirs()]
+    paths = [f"{path}{filename}" for path in self.get_zip_base_dirs(project)]
 
     for blobname in blobnames:
       # Validate that file is in zip's table of content
@@ -185,7 +206,7 @@ class ZipFileProvider(BaseFileProvider, ABC):
     return CONTINUE_SEARCH
 
   def retrieve(self, params):
-    revision, name = params
+    revision, name, project = params
 
     version = get_version_from_revision(revision)
     if version is None:
@@ -203,10 +224,10 @@ class ZipFileProvider(BaseFileProvider, ABC):
                    revision)
       return CONTINUE_SEARCH
 
-    return self.extract_from_zip_blob(blobnames, name)
+    return self.extract_from_zip_blob(blobnames, name, project)
 
 
-class ChromeSignedProvider(ZipFileProvider):
+class ChromeUnsignedProvider(ZipFileProvider):
   """Retrieve devtools-frontend.zip artifacts from chrome's signed binary
   bucket.
 
@@ -217,8 +238,13 @@ class ChromeSignedProvider(ZipFileProvider):
   def get_bucketname(self):
     return CHROME_UNSIGNED_BUCKET
 
-  def get_zip_base_dirs(self):
-    return CHROME_UNSIGNED_ZIP_BASE_DIRS
+  def get_zip_base_dirs(self, project):
+    if project == Project.DEVTOOLS_FRONTEND:
+      return CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS
+    if project == Project.DEVTOOLS_INTERNAL:
+      return CHROME_UNSIGNED_DT_INTERNAL_ZIP_BASE_DIRS
+
+    assert False, f"Invalid project provided: {project.value}"
 
   def applies_to_version(self, major_version):
     return major_version > LAST_LEGACY_MAJOR
@@ -256,8 +282,11 @@ class LegacyM99ZipProvider(LegacyBucketMixin, ZipFileProvider, ABC):
   LEGACY_M99_REVS_PATH = "revs/@%s"
   LEGACY_M99_ZIPS_PATH = "zips/%s.zip"
 
-  def get_zip_base_dirs(self):
-    return ['']
+  def get_zip_base_dirs(self, project):
+    # This legacy provider only serves the devtools-frontend project.
+    if project == Project.DEVTOOLS_FRONTEND:
+      return ['']
+    return []
 
   def get_meta_filename(self, revision, version):  # pylint: disable=W0613
     return self.LEGACY_M99_REVS_PATH % revision
@@ -297,7 +326,10 @@ class LegacyM99ShortRevisionProvider(LegacyM99ZipProvider):
   """
 
   def retrieve(self, params):
-    revision, name = params
+    revision, name, project = params
+
+    if project != Project.DEVTOOLS_FRONTEND:
+      return CONTINUE_SEARCH
 
     if not is_valid_revision(revision, 6):
       logging.info("Skip %s; revision %s not applicable", self.name, revision)
@@ -309,7 +341,8 @@ class LegacyM99ShortRevisionProvider(LegacyM99ZipProvider):
                    revision)
       return CONTINUE_SEARCH
 
-    return self.extract_from_zip_blob(blobnames, name)
+    return self.extract_from_zip_blob(blobnames, name,
+                                      Project.DEVTOOLS_FRONTEND)
 
 
 class LegacyM99StaticVersionProvider(LegacyM99ZipProvider):
@@ -321,7 +354,10 @@ class LegacyM99StaticVersionProvider(LegacyM99ZipProvider):
     return self.LEGACY_M99_VERS_PATH % version
 
   def retrieve(self, params):
-    version, name = params
+    version, name, project = params
+
+    if project != Project.DEVTOOLS_FRONTEND:
+      return CONTINUE_SEARCH
 
     if not is_valid_version(version):
       logging.warning("Skip %s; invalid version %s provided", self.name,
@@ -338,11 +374,12 @@ class LegacyM99StaticVersionProvider(LegacyM99ZipProvider):
                    version)
       return CONTINUE_SEARCH
 
-    return self.extract_from_zip_blob(blobnames, name)
+    return self.extract_from_zip_blob(blobnames, name,
+                                      Project.DEVTOOLS_FRONTEND)
 
 
 class LegacyM99FilesProvider(LegacyBucketMixin, BaseFileProvider):
-  """Retrieve an already extracted file stored.
+  """Retrieve an already extracted file stored at the local bucket.
 
   This provider returns the same files as the legacy
   /serve_file/<revision>/<filename> endpoint.
@@ -369,7 +406,10 @@ class LegacyM99FilesProvider(LegacyBucketMixin, BaseFileProvider):
   LEGACY_M99_HASH_PATH = "hash/%s"
 
   def retrieve(self, params):
-    revision, name = params
+    revision, name, project = params
+
+    if project != Project.DEVTOOLS_FRONTEND:
+      return CONTINUE_SEARCH
 
     # Load ToC including hashes for this revision
     meta_filename = self.LEGACY_M99_META_PATH % revision
@@ -419,7 +459,7 @@ def get_revision_pipeline() -> Pipeline[Tuple[str, str], bytes]:
   if _REVISION_PIPELINE is None:
     _REVISION_PIPELINE = Pipeline[Tuple[str, str], bytes]([
         LocalBucketProvider(),
-        ChromeSignedProvider(),
+        ChromeUnsignedProvider(),
         LegacyM99LongRevisionProvider(),
         LegacyM99ShortRevisionProvider(),
         LegacyM99FilesProvider(),
@@ -436,7 +476,8 @@ def get_version_pipeline() -> Pipeline[Tuple[str, str], bytes]:
   return _VERSION_PIPELINE
 
 
-def get_file_from_revision(revision: str, filename: str) -> Optional[bytes]:
+def get_file_from_revision(revision: str, filename: str,
+                           project: Project) -> Optional[bytes]:
   """Return the content of a file from a revision.
 
   Args:
@@ -446,7 +487,7 @@ def get_file_from_revision(revision: str, filename: str) -> Optional[bytes]:
   Returns:
     Optional[bytes]: File content or None if no file was retrieved
   """
-  params = revision, filename
+  params = revision, filename, project
   return get_revision_pipeline().retrieve(params)
 
 

@@ -6,11 +6,12 @@
 from abc import ABC, abstractmethod
 from typing import Type
 
+from config import CHROME_UNSIGNED_BUCKET
+from config import LOCAL_BUCKET
 from google.cloud import storage
-
-from config import CHROME_UNSIGNED_BUCKET, LOCAL_BUCKET
-from versions import (BaseVersionProvider, ChromiumDashProvider,
-                      ChromiumRepositoryProvider)
+from versions import BaseVersionProvider
+from versions import ChromiumDashProvider
+from versions import ChromiumRepositoryProvider
 
 CHROME_VERSION = "94.0.4606.71"
 CHROME_REVISION = "1d32b169326531e600d836bd395efc1b53d0f6ef"

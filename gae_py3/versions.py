@@ -3,19 +3,22 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+from abc import ABC
 import base64
 import binascii
 import logging
 import re
-from abc import ABC
-from typing import Dict, List, Optional, cast
-
-import requests
-from google.cloud import storage
+from typing import cast, Dict, List, Optional
 
 from config import LOCAL_BUCKET
-from pipelines import CONTINUE_SEARCH, DOES_NOT_EXIST, BaseProvider, Pipeline
-from storage_helper import download_blob, upload_from_string
+from google.cloud import storage
+from pipelines import BaseProvider
+from pipelines import CONTINUE_SEARCH
+from pipelines import DOES_NOT_EXIST
+from pipelines import Pipeline
+import requests
+from storage_helper import download_blob
+from storage_helper import upload_from_string
 
 CHROMIUM_DASH_URL = "https://chromiumdash.appspot.com/fetch_commit?commit="
 REPOSITORY_URL = (

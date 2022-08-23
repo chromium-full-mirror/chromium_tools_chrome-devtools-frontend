@@ -4,10 +4,10 @@
 # found in the LICENSE file.
 
 import sys
-from unittest import TestCase, mock
+from unittest import mock
+from unittest import TestCase
 
 import pytest
-
 import startup_checks as sc
 
 

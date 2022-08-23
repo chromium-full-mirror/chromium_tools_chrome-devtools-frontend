@@ -4,11 +4,13 @@
 # found in the LICENSE file.
 
 import sys
-from unittest import TestCase, mock
+from unittest import mock
+from unittest import TestCase
 
+from pipelines import BaseProvider
+from pipelines import CONTINUE_SEARCH
+from pipelines import Pipeline
 import pytest
-
-from pipelines import CONTINUE_SEARCH, BaseProvider, Pipeline
 
 VALID_PARAM_1 = "param-1"
 VALID_PARAM_2 = "param-2"

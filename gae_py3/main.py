@@ -7,13 +7,14 @@
 import gzip
 import mimetypes
 
-import flask
-import markdown
-
-import startup_checks
 from config import MAX_CACHE_AGE
-from files import get_file_from_revision, get_file_from_version
+from files import get_file_from_revision
+from files import get_file_from_version
+from files import Project
+import flask
 from logger import usage_logger
+import markdown
+import startup_checks
 from versions import get_version_from_revision
 
 
@@ -61,8 +62,10 @@ def index():
 
 
 @app.route("/serve_rev/@<string:revision>/<path:filename>")
-def serve_rev(revision: str, filename: str) -> flask.Response:
-  """Return the devtools frontend file for a given revision.
+def serve_rev(revision: str,
+              filename: str,
+              project: Project = Project.DEVTOOLS_FRONTEND) -> flask.Response:
+  """Return the devtools file for a given revision and project.
 
   1. Convert the revision (=commit hash) to the first Chromium version which
      includes this commit.
@@ -86,7 +89,7 @@ def serve_rev(revision: str, filename: str) -> flask.Response:
   })
 
   # Retrieve file for revision
-  content = get_file_from_revision(revision, filename)
+  content = get_file_from_revision(revision, filename, project)
   if content is None:
     return flask.abort(404)
 
@@ -96,7 +99,12 @@ def serve_rev(revision: str, filename: str) -> flask.Response:
 @app.route("/serve_file/@<string:revision>/<path:filename>")
 def serve_file(revision: str, filename: str) -> flask.Response:
   # We keep this endpoint for legacy reasons
-  return serve_rev(revision, filename)
+  return serve_rev(revision, filename, Project.DEVTOOLS_FRONTEND)
+
+
+@app.route("/serve_internal_file/@<string:revision>/<path:filename>")
+def serve_internal_file(revision: str, filename: str) -> flask.Response:
+  return serve_rev(revision, filename, Project.DEVTOOLS_INTERNAL)
 
 
 @app.route("/static/<string:version>/<path:filename>")

@@ -4,8 +4,8 @@
 # found in the LICENSE file.
 
 import os
-import subprocess
 from pathlib import Path
+import subprocess
 from typing import List, Tuple
 
 BASE_PATH = Path(__file__).parents[1]

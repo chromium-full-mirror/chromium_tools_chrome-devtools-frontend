@@ -3,6 +3,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+import enum
 import os
 
 MAX_CACHE_AGE = 7 * 24 * 60 * 60
@@ -22,3 +23,8 @@ LEGACY_BUCKET = "chrome-devtools-frontend"
 
 LOCAL_BUCKET = os.getenv("LOCAL_BUCKET")
 IS_GAE = os.getenv("GAE_ENV") == "standard"
+
+
+class Project(enum.Enum):
+  DEVTOOLS_FRONTEND = "devtools-frontend"
+  DEVTOOLS_INTERNAL = "devtools-internal"

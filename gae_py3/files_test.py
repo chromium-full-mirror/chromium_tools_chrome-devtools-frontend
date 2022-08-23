@@ -10,6 +10,7 @@ from unittest import TestCase
 import zipfile
 
 from config import CHROME_UNSIGNED_ARTIFACT_PATH
+from config import Project
 import files
 from mocks.google_cloud_storage import MockedBlob
 from mocks.google_cloud_storage import MockedBucket
@@ -31,11 +32,12 @@ REVISION_100 = "2b8b78f5838ed0b1c69bb4e51ea0252171854915"
 
 VALID_FILE_A = "valid-A"
 VALID_FILE_B = "valid-B"
+VALID_FILE_C = "valid-C"
 INVALID_FILE_1 = "invalid-1"
 INVALID_FILE_2 = "invalid-2"
 
-PROJECT_FE = files.Project.DEVTOOLS_FRONTEND
-PROJECT_IN = files.Project.DEVTOOLS_INTERNAL
+PROJECT_FE = Project.DEVTOOLS_FRONTEND
+PROJECT_IN = Project.DEVTOOLS_INTERNAL
 
 DEMO_ZIP_NAME = "2b8b78f5838ed0b1c69bb4e51ea025217185491a"
 SAMPLE_CONTENT_1 = b"sample-content-1"
@@ -61,48 +63,44 @@ def extract_from_zip_blob(blobnames, filename, project):  # pylint: disable=W061
 
 class LocalBucketProviderTest(TestCase):
 
-  def get_provider(self, initial_blobs=None):
-    provider = files.LocalBucketProvider()
-    provider.bucket = MockedBucket(initial_blobs)
+  def get_provider(self, storage_suffix):
+    provider = files.LocalBucketProvider(storage_suffix)
+    provider.bucket = MockedBucket({
+        f"extracted/{REVISION_1}/{VALID_FILE_A}":
+            MockedBlob.from_content(SAMPLE_CONTENT_1),
+        f"extracted/{REVISION_1}-{PROJECT_IN.value}/{VALID_FILE_A}":
+            MockedBlob.from_content(SAMPLE_CONTENT_2),
+    })
     return provider
 
   @mock.patch("files.storage")
-  def test_retrieve_existing_file(self, *mocks):  # pylint: disable=W0613
-    provider = self.get_provider({
-        f"extracted/{REVISION_1}/{VALID_FILE_A}":
-            MockedBlob.from_content(SAMPLE_CONTENT_1),
-        f"extracted/{REVISION_1}-devtools-internal/{VALID_FILE_A}":
-            MockedBlob.from_content(SAMPLE_CONTENT_2),
-    })
+  def test_retrieve_project_file(self, *mocks):  # pylint: disable=W0613
+    provider = self.get_provider(None)
     self.assertEqual(
-        provider.retrieve((REVISION_1, VALID_FILE_A, PROJECT_FE)),
-        SAMPLE_CONTENT_1)
+        provider.retrieve((REVISION_1, VALID_FILE_A)), SAMPLE_CONTENT_1)
+
+    provider = self.get_provider(PROJECT_IN.value)
     self.assertEqual(
-        provider.retrieve((REVISION_1, VALID_FILE_A, PROJECT_IN)),
-        SAMPLE_CONTENT_2)
+        provider.retrieve((REVISION_1, VALID_FILE_A)), SAMPLE_CONTENT_2)
 
   @mock.patch("files.storage")
   def test_retrieve_invalid_file(self, *mocks):  # pylint: disable=W0613
-    provider = self.get_provider()
-    self.assertEqual(
-        provider.retrieve((REVISION_1, INVALID_FILE_1, PROJECT_FE)), C)
+    provider = self.get_provider(PROJECT_FE)
+    self.assertEqual(provider.retrieve((REVISION_1, INVALID_FILE_1)), C)
 
   @mock.patch("files.storage")
   def test_process_response(self, *mocks):  # pylint: disable=W0613
-    provider = self.get_provider()
+    provider = self.get_provider(PROJECT_FE)
 
     # File is CACHED if returned by ANOTHER provider
-    provider.process_response(None, (REVISION_1, VALID_FILE_A, PROJECT_FE),
+    provider.process_response(None, (REVISION_1, VALID_FILE_B),
                               SAMPLE_CONTENT_1)
     self.assertEqual(
-        provider.retrieve((REVISION_1, VALID_FILE_A, PROJECT_FE)),
-        SAMPLE_CONTENT_1)
+        provider.retrieve((REVISION_1, VALID_FILE_B)), SAMPLE_CONTENT_1)
 
     # Response None is NOT CACHED
-    provider.process_response(None, (REVISION_1, VALID_FILE_B, PROJECT_FE),
-                              None)
-    self.assertEqual(
-        provider.retrieve((REVISION_1, VALID_FILE_B, PROJECT_FE)), C)
+    provider.process_response(None, (REVISION_1, VALID_FILE_C), None)
+    self.assertEqual(provider.retrieve((REVISION_1, VALID_FILE_C)), C)
 
 
 class MockZipFileProvider(files.ZipFileProvider):
@@ -122,7 +120,7 @@ class MockZipFileProvider(files.ZipFileProvider):
       return [version]
     return []
 
-  def get_zip_base_dirs(self, project):
+  def get_zip_base_dirs(self):
     return [self.TEST_ZIP_PATH]
 
   def applies_to_version(self, major_version):
@@ -196,7 +194,7 @@ class ZipFileProviderTest(TestCase):
     self.assertNotIn(toc_path, provider.local_bucket.blobs)
 
     # Happy path without pre-check in ToC
-    params = ([VERSION_1], VALID_FILE_A, PROJECT_FE)
+    params = ([VERSION_1], VALID_FILE_A)
     self.assertEqual(provider.extract_from_zip_blob(*params), SAMPLE_CONTENT_1)
 
     # After requesting the blob once, the ToC exists
@@ -211,28 +209,28 @@ class ZipFileProviderTest(TestCase):
     download_count = toc_blob._download_as_bytes_count
 
     # Happy path with pre-check in ToC
-    params = ([VERSION_1], VALID_FILE_A, PROJECT_FE)
+    params = ([VERSION_1], VALID_FILE_A)
     self.assertEqual(provider.extract_from_zip_blob(*params), SAMPLE_CONTENT_1)
     self.assertEqual(toc_blob._download_as_bytes_count, download_count + 1)
 
     # Archive does not exist in bucket
-    params = ([VERSION_100], VALID_FILE_A, PROJECT_FE)
+    params = ([VERSION_100], VALID_FILE_A)
     self.assertEqual(provider.extract_from_zip_blob(*params), C)
 
     # Second archive exists in bucket
-    params = ([VERSION_100, VERSION_1], VALID_FILE_A, PROJECT_FE)
+    params = ([VERSION_100, VERSION_1], VALID_FILE_A)
     self.assertEqual(provider.extract_from_zip_blob(*params), SAMPLE_CONTENT_1)
 
     # File does not exist in archive
-    params = ([VERSION_1], INVALID_FILE_1, PROJECT_FE)
+    params = ([VERSION_1], INVALID_FILE_1)
     self.assertEqual(provider.extract_from_zip_blob(*params), D)
 
     # File exists in second archive only
-    params = ([VERSION_2, VERSION_1], VALID_FILE_A, PROJECT_FE)
+    params = ([VERSION_2, VERSION_1], VALID_FILE_A)
     self.assertEqual(provider.extract_from_zip_blob(*params), D)
 
     # No blob provided
-    params = ([], VALID_FILE_A, PROJECT_FE)
+    params = ([], VALID_FILE_A)
     self.assertEqual(provider.extract_from_zip_blob(*params), C)
 
   @mock.patch("files.storage")
@@ -244,7 +242,7 @@ class ZipFileProviderTest(TestCase):
     blob = provider.local_bucket.blobs.get(zip_toc_path)
     self.assertIsNone(blob)
 
-    provider.extract_from_zip_blob([VERSION_1], VALID_FILE_A, PROJECT_FE)
+    provider.extract_from_zip_blob([VERSION_1], VALID_FILE_A)
 
     # Archive table of contents is created
     blob = provider.local_bucket.blobs.get(zip_toc_path)
@@ -258,24 +256,21 @@ class ZipFileProviderTest(TestCase):
   def test_retrieve_happy_path(self, *mocks):  # pylint: disable=W0613
     provider = self.get_provider()
     self.assertEqual(
-        provider.retrieve((REVISION_1, VALID_FILE_A, PROJECT_FE)),
-        SAMPLE_CONTENT_1)
+        provider.retrieve((REVISION_1, VALID_FILE_A)), SAMPLE_CONTENT_1)
 
   @mock.patch("files.storage")
   @mock.patch(
       "files.get_version_from_revision", side_effect=get_version_from_revision)
   def test_retrieve_invalid_revision(self, *mocks):  # pylint: disable=W0613
     provider = self.get_provider()
-    self.assertEqual(
-        provider.retrieve(('invalid-revision', VALID_FILE_A, PROJECT_FE)), C)
+    self.assertEqual(provider.retrieve(('invalid-revision', VALID_FILE_A)), C)
 
   @mock.patch("files.storage")
   @mock.patch(
       "files.get_version_from_revision", side_effect=get_version_from_revision)
   def test_retrieve_inactive_major(self, *mocks):  # pylint: disable=W0613
     provider = self.get_provider()
-    self.assertEqual(
-        provider.retrieve((REVISION_100, VALID_FILE_A, PROJECT_FE)), C)
+    self.assertEqual(provider.retrieve((REVISION_100, VALID_FILE_A)), C)
     self.assertEqual(provider.applies_to_version_calls, 1)
 
   @mock.patch("files.storage")
@@ -283,8 +278,7 @@ class ZipFileProviderTest(TestCase):
       "files.get_version_from_revision", side_effect=get_version_from_revision)
   def test_retrieve_invalid_blob(self, *mocks):  # pylint: disable=W0613
     provider = self.get_provider()
-    self.assertEqual(
-        provider.retrieve((REVISION_2, VALID_FILE_A, PROJECT_FE)), C)
+    self.assertEqual(provider.retrieve((REVISION_2, VALID_FILE_A)), C)
     self.assertEqual(provider.get_blobnames_calls, 1)
 
 
@@ -340,12 +334,10 @@ class LegacyM99ShortRevisionProviderTest(TestCase):
 
     # Happy path
     self.assertEqual(
-        provider.retrieve((REVISION_6D, VALID_FILE_A, PROJECT_FE)),
-        SAMPLE_CONTENT_1)
+        provider.retrieve((REVISION_6D, VALID_FILE_A)), SAMPLE_CONTENT_1)
 
     # Invalid revision
-    self.assertEqual(
-        provider.retrieve((REVISION_1, VALID_FILE_A, PROJECT_FE)), C)
+    self.assertEqual(provider.retrieve((REVISION_1, VALID_FILE_A)), C)
 
 
 class LegacyM99StaticVersionProviderTest(TestCase):
@@ -364,16 +356,13 @@ class LegacyM99StaticVersionProviderTest(TestCase):
 
     # Happy path
     self.assertEqual(
-        provider.retrieve((VERSION_1, VALID_FILE_A, PROJECT_FE)),
-        SAMPLE_CONTENT_1)
+        provider.retrieve((VERSION_1, VALID_FILE_A)), SAMPLE_CONTENT_1)
 
     # No zip vers file
-    self.assertEqual(
-        provider.retrieve((VERSION_2, VALID_FILE_A, PROJECT_FE)), C)
+    self.assertEqual(provider.retrieve((VERSION_2, VALID_FILE_A)), C)
 
     # Invalid version
-    self.assertEqual(
-        provider.retrieve((INVALID_VERSION, VALID_FILE_A, PROJECT_FE)), C)
+    self.assertEqual(provider.retrieve((INVALID_VERSION, VALID_FILE_A)), C)
 
 
 class LegacyM99FilesProviderTest(TestCase):
@@ -402,20 +391,16 @@ class LegacyM99FilesProviderTest(TestCase):
   def test_retrieve(self, *mocks):  # pylint: disable=W0613
     provider = self.get_provider()
     self.assertEqual(
-        provider.retrieve((REVISION_1, VALID_FILE_A, PROJECT_FE)),
-        SAMPLE_CONTENT_1)
+        provider.retrieve((REVISION_1, VALID_FILE_A)), SAMPLE_CONTENT_1)
 
     # No ToC meta file
-    self.assertEqual(
-        provider.retrieve((REVISION_2, VALID_FILE_A, PROJECT_FE)), C)
+    self.assertEqual(provider.retrieve((REVISION_2, VALID_FILE_A)), C)
 
     # No entry in ToC file
-    self.assertEqual(
-        provider.retrieve((REVISION_1, INVALID_FILE_2, PROJECT_FE)), C)
+    self.assertEqual(provider.retrieve((REVISION_1, INVALID_FILE_2)), C)
 
     # Hash in ToC does not exist
-    self.assertEqual(
-        provider.retrieve((REVISION_1, INVALID_FILE_1, PROJECT_FE)), C)
+    self.assertEqual(provider.retrieve((REVISION_1, INVALID_FILE_1)), C)
 
 
 if __name__ == "__main__":

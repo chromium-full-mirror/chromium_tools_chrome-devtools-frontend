@@ -8,6 +8,7 @@ from typing import Optional
 from unittest import mock
 from unittest import TestCase
 
+from config import Project
 import google.cloud.storage
 import pytest
 
@@ -25,7 +26,8 @@ UNKNOWN_EXTENSION = "demo.invalid-extension"
 INVALID_FILE = "invalid-file.txt"
 
 
-def get_file_from_revision(revision: str, filename: str) -> Optional[bytes]:
+def get_file_from_revision(revision: str, filename: str,
+                           project: Project) -> Optional[bytes]:
   valid_filenames = {
       HTML_FILE,
       UNKNOWN_EXTENSION,

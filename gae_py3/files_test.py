@@ -10,6 +10,7 @@ from unittest import TestCase
 import zipfile
 
 from config import CHROME_UNSIGNED_ARTIFACT_PATH
+from config import CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS
 from config import Project
 import files
 from mocks.google_cloud_storage import MockedBlob
@@ -296,6 +297,14 @@ class ChromeUnsignedProviderTest(TestCase):
     self.assertEqual(blobnames_3[1], CHROME_UNSIGNED_ARTIFACT_PATH % "9.0.12.2")
     self.assertEqual(blobnames_3[2], CHROME_UNSIGNED_ARTIFACT_PATH % "9.0.12.1")
     self.assertEqual(blobnames_3[3], CHROME_UNSIGNED_ARTIFACT_PATH % "9.0.12.0")
+
+  @mock.patch("files.storage")
+  def test_get_zip_base_dirs(self, *mocks):  # pylint: disable=W0613
+    provider = files.ChromeUnsignedProvider(
+        CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS)
+
+    self.assertEqual(provider.get_zip_base_dirs()[0],
+                     CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS)
 
 
 class LegacyM99ZipProviderTest(TestCase):

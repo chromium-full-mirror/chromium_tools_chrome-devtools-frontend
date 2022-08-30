@@ -241,7 +241,7 @@ class ChromeUnsignedProvider(ZipFileProvider):
     return CHROME_UNSIGNED_BUCKET
 
   def get_zip_base_dirs(self):
-    self.base_dirs
+    return self.base_dirs
 
   def applies_to_version(self, major_version):
     return major_version > LAST_LEGACY_MAJOR

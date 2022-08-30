@@ -58,7 +58,7 @@ def get_version_from_revision(revision):
   return None
 
 
-def extract_from_zip_blob(blobnames, filename, project):  # pylint: disable=W0613
+def extract_from_zip_blob(blobnames, filename):  # pylint: disable=W0613
   return SAMPLE_CONTENT_1
 
 
@@ -304,7 +304,7 @@ class ChromeUnsignedProviderTest(TestCase):
         CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS)
 
     self.assertEqual(provider.get_zip_base_dirs()[0],
-                     CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS)
+                     CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS[0])
 
 
 class LegacyM99ZipProviderTest(TestCase):

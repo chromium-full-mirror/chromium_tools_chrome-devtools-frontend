@@ -332,8 +332,7 @@ class LegacyM99ShortRevisionProvider(LegacyM99ZipProvider):
                    revision)
       return CONTINUE_SEARCH
 
-    return self.extract_from_zip_blob(blobnames, name,
-                                      Project.DEVTOOLS_FRONTEND)
+    return self.extract_from_zip_blob(blobnames, name)
 
 
 class LegacyM99StaticVersionProvider(LegacyM99ZipProvider):
@@ -362,8 +361,7 @@ class LegacyM99StaticVersionProvider(LegacyM99ZipProvider):
                    version)
       return CONTINUE_SEARCH
 
-    return self.extract_from_zip_blob(blobnames, name,
-                                      Project.DEVTOOLS_FRONTEND)
+    return self.extract_from_zip_blob(blobnames, name)
 
 
 class LegacyM99FilesProvider(LegacyBucketMixin, BaseFileProvider):

@@ -16,7 +16,7 @@ CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS = [
     "devtools-frontend/gen/third_party/devtools-frontend-internal/devtools-frontend/front_end/",
 ]
 CHROME_UNSIGNED_DT_INTERNAL_ZIP_BASE_DIRS = [
-    "devtools-frontend/gen/third_party/devtools-frontend-internal/front_end/",
+    "devtools-frontend/gen/third_party/devtools-frontend-internal/",
 ]
 
 LEGACY_BUCKET = "chrome-devtools-frontend"

@@ -13,6 +13,9 @@ MAX_CACHE_AGE = 7 * 24 * 60 * 60
 CHROME_UNSIGNED_BUCKET = "chrome-unsigned"
 CHROME_UNSIGNED_ARTIFACT_PATH = "desktop-5c0tCh/%s/linux64/devtools-frontend.zip"
 CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS = [
+    "devtools-frontend/gen/third_party/devtools-frontend/src/front_end/",
+    # Legacy path for devtools-frontend inside devtools-internal. Keep it for
+    # backward compatibility up to M132.
     "devtools-frontend/gen/third_party/devtools-frontend-internal/devtools-frontend/front_end/",
 ]
 CHROME_UNSIGNED_DT_INTERNAL_ZIP_BASE_DIRS = [

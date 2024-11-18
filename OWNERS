@@ -1,11 +1,10 @@
 set noparent
-paulirish@chromium.org
-cjamcl@chromium.org
-yangguo@chromium.org
 alexschulze@chromium.org
+cjamcl@chromium.org
+paulirish@chromium.org
 liviurau@chromium.org
-machenbach@chromium.org
-tmrts@chromium.org
+szuend@chromium.org
+yangguo@chromium.org
 
 # Whitespace file to test the continuous infrastructure.
 per-file whitespace.txt=*

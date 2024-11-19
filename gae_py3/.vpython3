@@ -7,13 +7,13 @@
 
 # Run `./tools/generate_requirements_txt.py` after modifying this file.
 
-python_version: "3.8"
+python_version: "3.12"
 
 # The default set of platforms vpython checks for
 
 verify_pep425_tag: [
-  {python: "cp38", abi: "cp38", platform: "manylinux1_x86_64"},
-  {python: "cp38", abi: "cp38", platform: "linux_arm64"}
+  {python: "cp312", abi: "cp312", platform: "manylinux1_x86_64"},
+  {python: "cp312", abi: "cp312", platform: "linux_arm64"}
 ]
 
 # Flask and its transitive dependencies

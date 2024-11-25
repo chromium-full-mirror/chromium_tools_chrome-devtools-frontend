@@ -7,13 +7,13 @@
 
 # Run `./tools/generate_requirements_txt.py` after modifying this file.
 
-python_version: "3.11"
+python_version: "3.12"
 
 # The default set of platforms vpython checks for
 
 verify_pep425_tag: [
-  {python: "cp311", abi: "cp311", platform: "manylinux1_x86_64"},
-  {python: "cp311", abi: "cp311", platform: "linux_arm64"}
+  {python: "cp312", abi: "cp312", platform: "manylinux1_x86_64"},
+  {python: "cp312", abi: "cp312", platform: "linux_arm64"}
 ]
 
 # Flask and its transitive dependencies
@@ -173,12 +173,12 @@ wheel: <
 
 wheel: <
   name: "infra/python/wheels/grpcio/${vpython_platform}"
-  version: "version:1.57.0"
+  version: "version:1.44.0"
 >
 
 wheel: <
   name: "infra/python/wheels/grpcio-status-py3"
-  version: "version:1.59.3"
+  version: "version:1.44.0"
 >
 
 # Pytest and its transitive dependencies

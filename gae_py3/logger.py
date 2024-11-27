@@ -16,7 +16,9 @@ class FallbackLogger():
 
 
 # Setup cloud logging within GAE scope only
-if IS_GAE:
+# TODO(liviurau): re-enable cloud logging after b/381211099 fix
+gcl_enabled = False
+if gcl_enabled and IS_GAE:
   import google.cloud.logging
 
   logging_client = google.cloud.logging.Client()

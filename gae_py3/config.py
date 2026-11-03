@@ -13,10 +13,11 @@ MAX_CACHE_AGE = 7 * 24 * 60 * 60
 CHROME_UNSIGNED_BUCKET = "chrome-unsigned"
 CHROME_UNSIGNED_ARTIFACT_PATH = "desktop-5c0tCh/%s/linux64/devtools-frontend.zip"
 CHROME_UNSIGNED_DT_FRONTEND_ZIP_BASE_DIRS = [
-    # Path after devtools-frontend was merged into chromium/src as
-    # third_party/devtools (https://crbug.com/581191519).
-    "devtools-frontend/gen/third_party/devtools/front_end/",
-    # Path while devtools-frontend was a DEPS'd repository in chromium/src.
+    # Location-independent layout produced by DevTools' devtools_frontend_zip
+    # GN target (https://crbug.com/581191519).
+    "devtools-frontend/front_end/",
+    # Path while devtools-frontend was a DEPS'd repository in chromium/src and
+    # the archive contained the raw build output directory.
     "devtools-frontend/gen/third_party/devtools-frontend/src/front_end/",
     # Legacy path for devtools-frontend inside devtools-internal. Keep it for
     # backward compatibility up to M132.
